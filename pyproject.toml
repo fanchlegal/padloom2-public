@@ -1,0 +1,87 @@
+[project]
+name = "padloom2"
+version = "2.13.0"
+description = "Régie de spectacle : vues tactiles, blocs, lumière, son, MIDI, DMX"
+requires-python = ">=3.12"
+license = "LGPL-3.0-or-later"
+license-files = ["COPYING.LESSER", "COPYING"]  # la LGPL complète la GPL : les deux textes
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlmodel>=0.0.22",
+    "alembic>=1.13",
+    "httpx>=0.27",
+    "pyserial>=3.5",
+    "python-osc>=1.9",
+    "mido>=1.3",
+    "python-rtmidi>=1.5",
+    "sounddevice>=0.5",
+    "soundfile>=0.12",
+    "scipy>=1.14",
+    "mutagen>=1.47",
+    "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24"]
+
+[project.scripts]
+padloom2 = "padloom2.backend.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Le dépôt garde sa forme (backend/, packs/, frontend/build/) sous un seul dossier `padloom2/`
+# du paquet : `PACKS_DIR`, `FRONTEND_BUILD` et `alembic.ini` se retrouvent par chemin relatif,
+# comme dans une copie du dépôt. `frontend/build/` doit avoir été compilé avant `uv build --wheel`.
+[tool.hatch.build.targets.wheel]
+only-include = ["backend", "packs", "frontend/build"]
+ignore-vcs = true  # frontend/build/ est ignoré par git, mais c'est lui qu'on livre
+exclude = ["__pycache__", "backend/tests", "backend/.venv", "*.db", "*.db.bak-*", "backend/audio"]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "padloom2/"
+
+# Installeurs à double-cliquer (DEC-149) : `briefcase build macOS` puis `briefcase package macOS`.
+# Briefcase reprend version, description et dépendances de [project]. L'app installe ce paquet-ci
+# (`requires = ["."]`, donc `frontend/build/` compilé avant) et ajoute une icône d'état Toga
+# (, `deploy/app/`). Toga n'est dépendance que de l'app, pas de `uv tool install`.
+# Briefcase doit tourner sous Python 3.12 (`uv tool install --python 3.12 briefcase`) : l'app
+# embarque la version de Python qui le lance, et python-rtmidi n'a pas de wheel 3.13.
+[tool.briefcase]
+project_name = "padloom2"
+bundle = "fr.padloom"
+authors = [{name = "François Le Gal"}]
+
+[tool.briefcase.app.padloom2-app]
+formal_name = "padloom2"
+url = "https://padloom2.to-doo.fr"
+long_description = """Régie de spectacle à piloter depuis un navigateur ou une tablette :
+vues tactiles, blocs, lumière DMX, son, MIDI, OSC."""  # exigée par le .deb
+sources = ["deploy/app/padloom2_app"]
+icon = "deploy/app/icon"
+requires = ["."]
+
+[tool.briefcase.app.padloom2-app.macOS]
+requires = ["toga-cocoa~=0.5.0"]
+min_os_version = "12.0"  # scipy n'a pas de wheel arm64 sous macOS 12
+universal_build = false  # un .dmg par architecture (arm64, Intel), construit sur la machine visée
+info."NSLocalNetworkUsageDescription" = "padloom2 parle aux appareils du réseau (DMX Art-Net, OSC) et sert les vues aux tablettes."
+
+[tool.briefcase.app.padloom2-app.windows]
+requires = ["toga-winforms~=0.5.0"]
+
+# .deb construit sur Ubuntu 24.04 avec son Python système (3.12), par GitHub Actions (DIST-06-2).
+[tool.briefcase.app.padloom2-app.linux]
+requires = ["toga-gtk~=0.5.0"]
+
+[tool.briefcase.app.padloom2-app.linux.system.debian]
+system_requires = ["libcairo2-dev", "libgirepository-2.0-dev"]  # pour compiler pycairo et PyGObject
+system_runtime_requires = [
+    "gir1.2-gtk-3.0",
+    "libgirepository-2.0-0",
+    "libcanberra-gtk3-module",
+    "gir1.2-xapp-1.0",  # l'icône d'état de Toga GTK passe par XApp
+    "libportaudio2",  # sounddevice : pas de PortAudio dans la wheel Linux
+]

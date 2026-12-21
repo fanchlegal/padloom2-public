@@ -1,0 +1,47 @@
+{
+	"extends": "./.svelte-kit/tsconfig.json",
+	"compilerOptions": {
+		"rewriteRelativeImportExtensions": true,
+		"allowJs": true,
+		"checkJs": true,
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"sourceMap": true,
+		"strict": true,
+		"moduleResolution": "bundler",
+		// Les fichiers des packs sont hors de `frontend/` : TypeScript remonterait les dossiers
+		// sans jamais trouver `frontend/node_modules`. Ce repli lui dit où chercher.
+		"baseUrl": ".",
+		// Redéclare les alias générés par SvelteKit (ce bloc les remplace, il ne s'y ajoute pas)
+		// et ajoute le repli vers `node_modules` pour les fichiers des packs.
+		"paths": {
+			"$lib": ["./src/lib"],
+			"$lib/*": ["./src/lib/*"],
+			"$packs": ["../packs"],
+			"$packs/*": ["../packs/*"],
+			"$app/types": ["./.svelte-kit/types/index.d.ts"],
+			"*": ["./node_modules/*"]
+		}
+	},
+	// Le frontend des packs vit hors de `frontend/src` : sans cette extension, `svelte-check`
+	// ne le verrait pas et ses erreurs de typage passeraient en silence.
+	"include": [
+		"./.svelte-kit/ambient.d.ts",
+		"./.svelte-kit/non-ambient.d.ts",
+		"./.svelte-kit/types/**/$types.d.ts",
+		"./vite.config.ts",
+		"./svelte.config.js",
+		"./src/**/*.js",
+		"./src/**/*.ts",
+		"./src/**/*.svelte",
+		"../packs/**/*.ts",
+		"../packs/**/*.svelte"
+	]
+	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
+	// except $lib which is handled by https://svelte.dev/docs/kit/configuration#files
+	//
+	// To make changes to top-level options such as include and exclude, we recommend extending
+	// the generated config; see https://svelte.dev/docs/kit/configuration#typescript
+}

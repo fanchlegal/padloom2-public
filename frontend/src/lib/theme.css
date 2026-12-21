@@ -1,0 +1,218 @@
+/* Thème sombre — charte de grimoire (violet, Bricolage Grotesque + Geist), reste sombre : régie en salle obscure. */
+:root {
+	color-scheme: dark;
+	--bg: #121118;
+	--surface-1: #1c1a24;
+	--surface-2: #25222f;
+	--surface-3: #2e2b3a;
+	--accent: #a99cf0;
+	--accent-hover: #c0b6f6;
+	--on-accent: #17151f;
+	--accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+	--text-primary: #eeecf5;
+	--text-secondary: #a6a1b5;
+	--text-hint: #7d7890;
+	--border-subtle: #2a2736;
+	--border-visible: #3d3950;
+	--green: #5eead4;
+	--green-soft: color-mix(in srgb, var(--green) 14%, transparent);
+	--orange: #fcd34d;
+	--orange-soft: color-mix(in srgb, var(--orange) 14%, transparent);
+	--red: #f2837a;
+	--red-soft: color-mix(in srgb, var(--red) 13%, transparent);
+	--blue: #7cb8f7;
+	--blue-soft: color-mix(in srgb, var(--blue) 14%, transparent);
+	--pink: #f49ac7;
+	--pink-soft: color-mix(in srgb, var(--pink) 14%, transparent);
+	--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -16px rgba(0, 0, 0, 0.6);
+	--shadow-raised: 0 4px 16px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border-visible);
+	--radius: 18px;
+	--font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+	--font-ui: 'Geist', system-ui, -apple-system, sans-serif;
+	--font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	height: 100%;
+	background: var(--bg);
+	color: var(--text-primary);
+	font-family: var(--font-ui);
+	font-size: 14px;
+	-webkit-font-smoothing: antialiased;
+}
+
+button {
+	font-family: inherit;
+	cursor: pointer;
+}
+
+input,
+select {
+	font-family: inherit;
+}
+
+/* ---------- Primitives partagées entre les pages ---------- */
+
+.btn {
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	padding: 8px 16px;
+	border-radius: 999px;
+	border: 1px solid transparent;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+.btn:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.btn-primary {
+	background: var(--accent);
+	color: var(--on-accent);
+	font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) {
+	background: var(--accent-hover);
+}
+.btn-secondary {
+	background: var(--surface-2);
+	border-color: var(--border-visible);
+	color: var(--text-primary);
+}
+.btn-secondary:hover:not(:disabled) {
+	border-color: var(--text-hint);
+}
+.btn-danger {
+	background: transparent;
+	border-color: var(--border-visible);
+	color: var(--text-secondary);
+}
+.btn-danger:hover:not(:disabled) {
+	border-color: var(--red);
+	color: var(--red);
+	background: var(--red-soft);
+}
+
+.page {
+	margin: 32px 32px 40px;
+}
+.page-header {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 24px;
+	flex-wrap: wrap;
+	margin-bottom: 22px;
+}
+.page-header .eyebrow {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.07em;
+	text-transform: uppercase;
+	color: var(--text-hint);
+	margin-bottom: 6px;
+}
+.page-header h1 {
+	font-family: var(--font-display);
+	font-size: 26px;
+	font-weight: 800;
+	margin: 0;
+	line-height: 1.1;
+	letter-spacing: -0.03em;
+}
+.header-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.search-field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	border-radius: 999px;
+	background: var(--surface-2);
+	border: 1px solid var(--border-visible);
+	color: var(--text-hint);
+	width: 220px;
+}
+.search-field svg {
+	flex-shrink: 0;
+}
+.search-field input {
+	background: none;
+	border: none;
+	outline: none;
+	color: var(--text-primary);
+	font-size: 13px;
+	width: 100%;
+	font-family: inherit;
+}
+.search-field input::placeholder {
+	color: var(--text-hint);
+}
+
+.banner {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 11px 14px;
+	border-radius: 12px;
+	font-size: 12.5px;
+	margin-bottom: 20px;
+}
+.banner svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+}
+.banner a {
+	color: var(--accent-hover);
+}
+.banner.warn {
+	background: var(--orange-soft);
+	border: 1px solid color-mix(in srgb, var(--orange) 35%, transparent);
+	color: var(--text-primary);
+}
+.banner.warn svg {
+	color: var(--orange);
+}
+.banner.error {
+	background: var(--red-soft);
+	border: 1px solid color-mix(in srgb, var(--red) 35%, transparent);
+	color: var(--text-primary);
+}
+.banner.error svg {
+	color: var(--red);
+}
+
+.pill {
+	font-size: 10.5px;
+	font-weight: 500;
+	padding: 2.5px 7px;
+	border-radius: 999px;
+	white-space: nowrap;
+}
+.pill-accent {
+	background: var(--accent-soft);
+	color: var(--accent-hover);
+}
+
+.empty-hint {
+	font-size: 12px;
+	color: var(--text-hint);
+}

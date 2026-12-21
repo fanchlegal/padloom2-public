@@ -1,0 +1,36 @@
+.env
+.env.local
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+build/
+.DS_Store
+*.db
+.pytest_cache/
+.svelte-kit/
+.nova/
+backend/audio/
+backend/simulateur/
+
+# Proxys propres à chaque installation (cf. deploy/macos/proxies.d/exemple.caddy.dist)
+deploy/macos/proxies.d/*.caddy
+
+# Sauvegardes de la base avant migration
+*.db.bak-*
+
+# Fichiers de travail locaux
+packs/base/blocks/test.py
+bugs.txt
+
+# Paquets construits par `uv build --wheel` (DIST-03)
+dist/
+
+# Pages du site générées depuis docs/ par deploy/site-docs.mjs
+deploy/site/guide.html
+deploy/site/pl.html
+
+# Briefcase (installeurs, DIST-06) : build/ et dist/ sont déjà ignorés plus haut
+/.briefcase/
+/logs/

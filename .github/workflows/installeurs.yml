@@ -1,0 +1,90 @@
+# Installeurs à double-cliquer (DEC-149) : .dmg Apple Silicon et Intel, .msi, .deb.
+# Briefcase, non signés. Les fichiers sont attachés au run ; deploy/publish.sh les récupère.
+name: installeurs
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: installeurs-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Les sources distribuées : ici, l'export de deploy/public.mjs ; dans le dépôt public, tout.
+      - run: |
+          if [[ -f deploy/public.mjs ]]; then node deploy/public.mjs src
+          else mkdir src && git archive HEAD | tar -x -C src; fi
+          (cd src/frontend && npm ci && npm run build && rm -rf node_modules)
+          tar -czf src.tgz -C src .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: src.tgz
+          retention-days: 1
+
+  installeur:
+    needs: sources
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, cible: macOS, suffixe: mac-arm64.dmg, sortie: "*.dmg" }
+          - { os: macos-15-intel, cible: macOS, suffixe: mac-intel.dmg, sortie: "*.dmg" }
+          - { os: windows-2022, cible: windows, suffixe: windows.msi, sortie: "*.msi" }
+          - { os: ubuntu-24.04, cible: linux system, suffixe: linux-amd64.deb, sortie: "*.deb" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30  # une minute macOS en vaut 10 tant que le dépôt est privé
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+      - run: tar -xzf src.tgz && rm src.tgz
+
+      # Python 3.12 : l'app embarque le Python qui lance Briefcase (pas de wheel rtmidi en 3.13).
+      - if: runner.os != 'Linux'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - if: runner.os != 'Linux'
+        run: python -m pip install briefcase==0.4.8
+
+      # Linux : le .deb utilise le Python du système (3.12 sur Ubuntu 24.04), Briefcase doit tourner avec.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv python3-dev pkg-config libcairo2-dev libgirepository-2.0-dev \
+            gir1.2-gtk-3.0 gir1.2-xapp-1.0 libcanberra-gtk3-module libportaudio2  # Briefcase les veut là aussi
+          /usr/bin/python3 -m venv ~/venv
+          ~/venv/bin/pip install briefcase==0.4.8
+          echo ~/venv/bin >> "$GITHUB_PATH"
+
+      - run: briefcase package ${{ matrix.cible }} --adhoc-sign --no-input
+
+      - name: Nom stable
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          mkdir out
+          mv dist/${{ matrix.sortie }} "out/padloom2-$version-${{ matrix.suffixe }}"
+          ls -l out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.suffixe }}
+          path: out/*
+          compression-level: 0  # déjà compressés
+          retention-days: 14  # le stockage d'artefacts d'un dépôt privé est limité à 500 Mo

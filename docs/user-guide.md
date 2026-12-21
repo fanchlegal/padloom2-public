@@ -1,0 +1,1546 @@
+# Guide de padloom2
+
+padloom2 sert à construire des **surfaces de contrôle** : des écrans tactiles avec des boutons,
+des faders et des afficheurs, qui déclenchent ce que tu veux quand on les actionne. Tu les
+prépares dans l'éditeur, puis tu t'en sers en direct depuis le **Player**, en plein écran.
+
+Ce qu'il y a derrière un bouton n'est pas imposé par l'outil. Aujourd'hui padloom2 sait parler
+lumière (DMX), son, MIDI, OSC et HTTP, et dérouler des timelines. Une installation domotique, un
+banc de test ou un pupitre de conférence se construisent avec le même outil, sans rien traîner de
+ce qui ne les concerne pas.
+
+Ce guide s'adresse à quelqu'un qui ouvre padloom2 pour la première fois. Il explique chaque notion
+avant de s'en servir. Pour écrire du Python dans un bloc ou une macro, la référence complète est
+dans [pl.md](pl.md) — elle commence elle aussi par les notions, tu peux la lire dans la foulée.
+
+> Ce guide est consultable dans padloom2 : entrée **Aide** de la navigation, avec un sommaire.
+> Pour installer padloom2, voir [§2](#2-premiers-pas) ; pour le déploiement, deploy.md ; pour la liste des adresses
+> de l'API, [api.md](api.md).
+
+---
+
+## Sommaire
+
+1. [Les notions](#1-les-notions) — le vocabulaire, à lire une fois
+2. [Premiers pas](#2-premiers-pas) — une surface qui marche, de bout en bout
+3. [Les projets](#3-les-projets)
+4. [Les périphériques](#4-les-périphériques)
+5. [Les vues et les widgets](#5-les-vues-et-les-widgets)
+6. [L'éditeur de blocs](#6-léditeur-de-blocs)
+7. [Le catalogue de blocs](#7-le-catalogue-de-blocs)
+8. [Les contrôleurs physiques : MIDI, OSC, retour LED](#8-les-contrôleurs-physiques--midi-osc-retour-led)
+9. [Le Player](#9-le-player)
+10. [Le son](#10-le-son)
+11. [La lumière](#11-la-lumière)
+12. [Les séquences](#12-les-séquences)
+13. [Les macros](#13-les-macros)
+14. [Quand ça ne marche pas](#14-quand-ça-ne-marche-pas)
+15. [Recettes](#15-recettes)
+
+---
+
+## 1. Les notions
+
+Huit mots à connaître. Ils reviennent partout dans les pages suivantes, et dans l'interface.
+
+### Un projet
+
+Tout ce qui concerne une installation : ses écrans, ses appareils, ses objets. Tu peux en avoir
+plusieurs et basculer de l'un à l'autre depuis la barre du haut. Un spectacle, une salle de
+réunion et un banc de test sont trois projets qui ne se voient pas entre eux.
+
+Ce que tu crées — une vue, un périphérique, un projecteur — est rattaché au projet actif.
+
+### Un périphérique
+
+Un appareil ou une destination : un univers DMX, un port MIDI, une cible OSC. Tu le décris **une
+fois**, dans *Déclarer → Périphériques*, et tous les blocs qui en ont besoin le réutilisent. Plus
+besoin de retaper une adresse IP ou un nom de port sur chaque bouton.
+
+Un périphérique n'est pas forcément une sortie : un contrôleur MIDI est surtout une **entrée**.
+
+### Une vue
+
+Un écran : une grille de boutons, de faders et d'afficheurs. C'est ce qu'on ouvre en plein écran
+pour s'en servir. Une installation a souvent plusieurs vues — « Lumière », « Son », « Réglages » —
+et un bouton peut faire passer de l'une à l'autre.
+
+### Un widget
+
+Un élément posé dans une vue : un bouton, un fader, un potentiomètre, une étiquette, une horloge,
+un afficheur de projecteur. La liste dépend de ce qui est installé chez toi ; la palette de
+l'éditeur de vue te la montre.
+
+Chaque widget a **son apparence** (son libellé, sa couleur) et **sa position** dans la grille. Il
+porte aussi un numéro, affiché dessus dans l'éditeur, qui sert à le désigner depuis certains
+blocs.
+
+### Un flow, des blocs, des sorties
+
+Derrière chaque widget il y a un **flow** : le petit schéma qui dit ce qui se passe quand on
+l'actionne. Tu le construis en reliant des cases entre elles.
+
+- un **bloc** est une case qui fait une chose : attendre, envoyer du DMX, jouer un son, tester une
+  condition. Chaque bloc a ses **réglages** — pour « Attendre », combien de secondes ;
+- une **sortie** est un point de départ sur le bord droit d'un bloc. La plupart n'en ont qu'une et
+  la suite part de là. Un bloc **Condition** en a deux, `true` et `false` : ce qui est branché sur
+  `true` ne s'exécute que si la condition est vraie. Un bloc de lecture audio en a une qui part au
+  début du morceau et une autre à la fin ;
+- le flow commence toujours par un bloc **Déclencheur**.
+
+Deux branches qui partent de la même sortie s'exécutent **en même temps**, pas l'une après
+l'autre : deux attentes de 2 et 5 secondes posées côte à côte durent 5 secondes en tout.
+
+### Un déclencheur
+
+Ce qui met un flow en route :
+
+- un **appui** sur le widget, à l'écran ou dans le Player ;
+- un **bouton physique** d'un contrôleur MIDI qu'on a lié au widget ;
+- un **message OSC** reçu sur une adresse ;
+- un **autre flow**, ou une **séquence**.
+
+Un widget peut en porter plusieurs à la fois, de types différents.
+
+### Le Player
+
+La vue ouverte en plein écran, sans navigation : l'écran qu'on a devant soi pendant le spectacle.
+Plusieurs écrans peuvent afficher la même vue en même temps, et ce qu'un bloc pousse — une
+couleur, une valeur de fader, un vumètre — y arrive en direct.
+
+### Les objets que tu déclares
+
+Certaines choses se décrivent une fois et se réutilisent partout : un **projecteur**, une
+**mémoire** de lumière, une **séquence**, un **groupe de lecture** audio, un **objet connecté**.
+Elles vivent dans le menu *Déclarer*, et ce sont les packs installés qui décident lesquelles
+existent.
+
+### Un pack
+
+Un ensemble qui apporte une famille de choses : `dmx` apporte les projecteurs, les mémoires et les
+blocs de lumière ; `audio` la lecture de son ; `midi` les contrôleurs ; `osc` le dialogue avec
+d'autres logiciels ; `scheduler` les horaires ; `sequences` les
+timelines ; `simu` le simulateur lumière en 3D. Le pack `base` est là dans toute installation.
+
+Ce qu'il faut en retenir : **la liste des blocs, des widgets et des types d'objets dépend des
+packs installés.** Si une brique décrite ici n'apparaît pas chez toi, c'est que son pack n'y est
+pas.
+
+**Chaque projet choisit les packs qu'il montre** : page *Projets* → bouton **Packs**. Décocher
+« Lumière » sur un projet de domotique retire Projecteurs, Modèles de projecteur et Mémoires du
+menu, et leurs blocs et widgets des palettes. Attention, ça **masque sans éteindre** : ce qui est
+déjà construit continue de fonctionner, donc décocher une case ne peut rien casser.
+
+### Où tout ça se range
+
+Deux menus et deux entrées :
+
+| | |
+|---|---|
+| **Construire** | Vues · Modèles de vue · Bibliothèque de blocs · Macros, puis ce que les packs y ajoutent — Simulateur |
+| **Déclarer** | Périphériques, puis ce que les packs ajoutent — Projecteurs, Modèles de projecteur, Mémoires, Objets connectés, Salles, Séquences, Sortie audio |
+| **Projets** | changer de projet, exporter, importer |
+| **Aide** | ce guide, et la référence pour écrire du code |
+
+Ce qu'on **construit** d'un côté, ce qu'on **déclare** de l'autre : le menu *Déclarer* ne contient
+que des choses qu'on décrit une fois et qu'on réutilise ensuite.
+
+---
+
+## 2. Premiers pas
+
+### Installer padloom2
+
+Télécharge le fichier de ton système sur https://padloom2.to-doo.fr/#installer et ouvre-le :
+
+| Système | Fichier | Ce qu'il faut faire |
+|---|---|---|
+| Mac Apple Silicon (puce M1 et suivantes) | `.dmg` | glisse padloom2 dans *Applications* |
+| Mac Intel | `.dmg` | pareil |
+| Windows 10 ou 11 | `.msi` | double-clic, puis suis l'installation |
+| Linux (Ubuntu, Debian) | `.deb` | double-clic, ou `sudo apt install ./padloom2-linux-amd64.deb` |
+
+Pour savoir quel Mac tu as : menu Pomme → *À propos de ce Mac*. « Puce » veut dire Apple Silicon,
+« Processeur Intel » veut dire Intel.
+
+**La première ouverture est bloquée, c'est normal.** padloom2 n'est pas signé par un éditeur
+payant, alors ton système te prévient une fois :
+
+- **macOS** refuse de l'ouvrir. Ferme le message, puis *Réglages Système → Confidentialité et
+  sécurité*, tout en bas : **Ouvrir quand même**.
+- **Windows** affiche « Windows a protégé votre ordinateur ». Clique sur *Informations
+  complémentaires*, puis **Exécuter quand même**.
+
+Ensuite, padloom2 ne s'ouvre pas dans une fenêtre : il tourne en **icône dans la barre des menus**
+(sous Windows, dans la zone de notification, près de l'horloge). Son menu :
+
+| Entrée | Ce qu'elle fait |
+|---|---|
+| **Ouvrir padloom2** | ouvre la régie dans ton navigateur |
+| l'adresse réseau | celle à taper sur ta tablette ou ton téléphone, sur le même réseau |
+| **Quitter** | arrête padloom2 ; les tablettes perdent la régie |
+
+L'adresse finit par `:8000`. Si une autre application occupe déjà ce numéro, padloom2 prend le
+suivant libre (`:8001`, `:8002`…) et **le garde** aux lancements suivants : l'adresse enregistrée
+sur ta tablette reste bonne. Regarde l'adresse réseau dans le menu pour connaître la tienne.
+Ouvrir padloom2 alors qu'il tourne déjà ouvre simplement la régie dans ton navigateur.
+
+**Mettre à jour, c'est retélécharger** le fichier de la nouvelle version et l'installer par-dessus.
+Tes vues, tes sons et tes blocs ne sont pas dans l'application mais dans un dossier à part : ils
+restent, à la mise à jour comme à la désinstallation.
+
+Tu préfères le terminal ? La même page donne deux commandes avec `uv`, qui font la même chose
+(détails dans deploy.md).
+
+### Une première surface
+
+Une surface qui marche, en six étapes. L'exemple allume un projecteur, mais la démarche est la
+même pour n'importe quoi.
+
+**1. Déclare ce à quoi tu parles.** *Déclarer → Périphériques → + Ajouter*. Choisis le type (par
+exemple « DMX Art-Net »), donne-lui un nom parlant — « Régie », pas « Device 1 » — et remplis sa
+configuration.
+
+**2. Crée une vue.** *Construire → Vues → + Nouvelle vue*. Un nom suffit.
+
+**3. Pose un bouton.** Dans l'éditeur de vue, glisse un **Pad** depuis la palette. Le panneau de
+droite règle son libellé et sa couleur ; les poignées changent sa taille.
+
+**4. Dis-lui quoi faire.** Clique sur le bouton pour ouvrir sa page de blocs. Un bloc
+**Déclencheur** y est déjà posé. Glisse un bloc **Régler des canaux DMX**, relie le Déclencheur à
+ce bloc en tirant un trait entre leurs points de connexion, puis règle-le dans le panneau de
+droite. Rien à enregistrer, c'est automatique.
+
+**5. Essaie.** Clic droit sur un bloc → **Déclencher** exécute tout le flow immédiatement, sans
+quitter l'éditeur. C'est le moyen le plus rapide de savoir si ça marche.
+
+**6. Sers-t'en.** Reviens à la vue et ouvre le **Player**. C'est cet écran-là que tu gardes devant
+toi.
+
+Ensuite, pour piloter depuis un contrôleur physique plutôt qu'à l'écran : ouvre la page de blocs
+du widget, panneau du bloc Déclencheur → **Apprendre**, et appuie sur le bouton voulu du
+contrôleur. Voir [§8](#8-les-contrôleurs-physiques--midi-osc-retour-led).
+
+---
+
+## 3. Les projets
+
+Page **Projets**. Un projet a juste un nom. Le sélecteur en haut de la navigation indique le
+projet actif ; tout ce que tu crées lui est rattaché. Changer de projet ne recharge pas la page.
+
+### Emporter un projet sur une autre machine
+
+Préparer chez soi, jouer ailleurs. Le bouton **Exporter** télécharge un fichier
+`.padloom2.zip` contenant tout le projet — vues, widgets et blocs, périphériques, objets déclarés
+par les packs, le spectacle du simulateur lumière avec ses versions et ses images — **et les
+fichiers** qu'ils utilisent, les sons par exemple.
+
+Sur l'autre machine, **Importer un projet** crée un **nouveau** projet. Jamais d'écrasement : si
+le nom existe déjà, le nouveau devient « … (import) ».
+
+Après l'import, une liste **À vérifier** signale ce qui dépend de la machine :
+
+- **Ports** — un port MIDI ou USB n'a pas le même nom d'un ordinateur à l'autre. L'import liste
+  ceux qu'il ne trouve pas ici et propose, pour chacun, les ports présents sur cette machine (le
+  plus proche est présélectionné) : choisis-en un et clique **Remplacer**. Tu peux aussi le faire
+  plus tard dans *Périphériques*. Les liens vers les vues et les objets restent intacts, et le
+  contrôleur se met à l'écoute tout de suite, sans redémarrage.
+- **Fichiers** — copiés dans la bibliothèque du pack concerné. Un son déjà présent et identique
+  est réutilisé ; s'il existe avec un contenu différent, le nouveau est importé sous un autre nom.
+- **Blocs perso** — les blocs que tu as écrits toi-même et que le projet utilise voyagent dans
+  l'archive (avec la commande `padloom2` : ceux enregistrés dans le dossier de données, y compris
+  tes copies personnalisées de blocs de pack). Ce sont des fichiers **Python exécutés par le serveur** : l'import ne les installe
+  jamais tout seul. Il te montre le code de chacun et un bouton **Installer** le copie après ta
+  confirmation. Un bloc déjà installé à l'identique est laissé tel quel ; s'il existe ici dans une
+  version **différente**, la tienne est gardée et l'import te le signale.
+- **Scripts** qui désignent un widget par son numéro — les numéros changent à l'import, à
+  vérifier.
+
+Ne voyagent pas : les **bibliothèques globales** (modèles de vue, modèles de projecteur), qui ne
+sont rattachées à aucun projet, et les fichiers désignés par un chemin complet. Le mode aveugle,
+les niveaux de submaster et les effets en cours ne sont pas des données de projet — ils ne vivent
+que le temps que le serveur tourne.
+
+---
+
+## 4. Les périphériques
+
+*Déclarer → Périphériques.* Un périphérique par appareil ou par destination, réutilisé ensuite
+partout.
+
+**Les types disponibles viennent des packs installés.** Sans le pack `dmx`, il n'y a pas de type
+« DMX Art-Net ». Ceux qui sont livrés :
+
+| Type | Pack | Ce qu'on y règle |
+|---|---|---|
+| DMX Art-Net | `dmx` | l'adresse IP du boîtier (ou plusieurs, séparées par des virgules), l'univers |
+| DMX USB | `dmx` | le port série, la vitesse |
+| MIDI | `midi` | le port MIDI de la machine |
+| OSC | `osc` | l'adresse et le port de la cible |
+| Bridge Hue | `hue` | l'adresse du bridge et sa clé API, obtenue en l'appairant |
+
+**Un univers Art-Net vers plusieurs boîtiers.** Écris plusieurs adresses dans le champ de l'hôte,
+séparées par des virgules — par exemple `10.0.0.5, 127.0.0.1` pour la scène et un simulateur sur
+la même machine. Chacune reçoit exactement les mêmes niveaux. Une fois un univers envoyé, padloom2
+le renvoie chaque seconde même quand rien ne bouge : un récepteur qui n'entend plus rien depuis
+plus d'une seconde peut en conclure que le signal est perdu.
+
+Donne des noms parlants : c'est eux que tu verras dans les menus déroulants des blocs, et c'est
+par le nom que l'import retrouve les correspondances d'un projet à l'autre.
+
+Un contrôleur MIDI débranché puis rebranché pendant que le serveur tourne est redétecté tout seul,
+en quelques secondes. Le plus sûr reste de le brancher **avant** de démarrer le serveur.
+
+### Appairer et déclarer des lampes Hue
+
+Sur le périphérique **Bridge Hue**, saisis son adresse puis clique **Appairer** juste après avoir
+appuyé sur le bouton physique du bridge (il n'accorde la clé API que dans les secondes qui
+suivent). La clé obtenue se range toute seule dans le champ *Clé API* — enregistre le
+périphérique.
+
+*Déclarer → Lampes Hue.* Après avoir créé le périphérique, tu déclares chaque lampe que tu veux
+piloter. Le bouton **Parcourir le bridge**, une fois le bridge choisi, va lire en direct la liste
+de ses lampes et te propose de cliquer dessus — nom et identifiant se remplissent tout seuls.
+
+---
+
+## 5. Les vues et les widgets
+
+*Construire → Vues* : les vues du projet actif, en cartes, avec leur nombre de widgets.
+**+ Nouvelle vue** demande un nom, et éventuellement un **modèle** de départ (voir plus bas).
+
+### La grille, ou la vue libre
+
+Une vue se range de deux façons, au choix du menu **Vue** en haut de l'éditeur.
+
+**Grille** — chaque widget occupe une ou plusieurs cases et se redimensionne à la poignée. Les
+réglages — combien de colonnes, combien de lignes, la taille d'une case, l'espace entre deux —
+se changent depuis l'éditeur. Deux widgets ne peuvent pas se chevaucher : c'est ce qui rend une
+grille sûre pour un pupitre où l'on appuie vite, sans jamais rater un bouton.
+
+**Libre** — une surface en pixels, dont tu règles la largeur et la hauteur. Tu poses chaque
+widget où tu veux, tu le déplaces en le prenant à la souris, tu le redimensionnes par la
+poignée en bas à droite. **Les widgets ont le droit de se chevaucher**, ce que la grille
+interdit. C'est le mode qui convient à un plan de scène, où les projecteurs ne sont pas alignés
+et où les faisceaux se croisent.
+
+En mode libre, **le dernier widget posé passe devant**. Un widget qui n'a aucune interaction —
+un faisceau, un panneau, une étiquette — laisse passer les clics : tu peux appuyer sur un pad
+même si un faisceau le traverse.
+
+Basculer d'un mode à l'autre **convertit les positions** au lieu de les perdre : une case
+devient des pixels, et inversement. Un aller-retour te rend la même vue, à l'arrondi près.
+
+### La palette
+
+Rangée **par pack**, avec une recherche. Ce qui est livré :
+
+**Pour tout** — pack `base`, présent dans toute installation
+
+| Widget | Ce qu'il fait |
+|---|---|
+| Pad | bouton : déclenche à l'appui, et éventuellement au relâchement |
+| Fader | une valeur continue, en glissière |
+| Fader (au relâchement) | une valeur continue, en glissière — n'envoie qu'au relâchement du geste, pas pendant |
+| Knob | une valeur continue, en molette |
+| XY | une position en deux dimensions, d'un seul geste |
+| Couleur | un sélecteur de couleur |
+| Étiquette | du texte fixe |
+| Texte | un champ de texte modifiable en direct |
+| Horloge | affiche l'heure, et déclenche son flow à une heure précise |
+| Minuteur | compte à rebours ou chronomètre, déclenche à zéro |
+| Liste à cocher | une liste de cases à cocher |
+| Panneau | un cadre décoratif, sans interaction — pour séparer des zones |
+| Page web | intègre une page dans la vue |
+
+**Apportés par un pack**
+
+| Widget | Pack | Ce qu'il fait |
+|---|---|---|
+| Projecteur | `dmx` | affiche la couleur réelle d'un projecteur, en direct |
+| Faisceau (de face) | `dmx` | le faisceau d'un projecteur vu de face, en direct |
+| Tache au sol (de dessus) | `dmx` | la tache qu'un projecteur fait au sol, vue de dessus |
+| Lecteur audio | `audio` | forme d'onde, minutage, déplacement à la souris — affiche **la lecture en cours**, pas forcément celle qu'il a lancée |
+| Vumètre | `audio` | le niveau sonore d'un groupe de lecture, en direct |
+| Spectre | `audio` | le niveau par bandes de fréquences, en direct — de 1 à 30 colonnes, au choix |
+| Case de spectre | `audio` | une case d'un spectre en barres : s'allume quand sa colonne atteint son palier — à l'écran **et** sur le contrôleur |
+| Moniteur de séquence | `sequences` | les pistes, les blocs et la tête de lecture d'une séquence qui tourne |
+| Pad de séquence | `sequences` | un pad qui s'allume tant que **sa** séquence joue (orange en pause), avec une barre de progression en bas ; ses blocs font ce que tu veux, comme un pad |
+
+Le Minuteur et la Liste à cocher ne gardent pas leur état : recharger la page les remet à zéro.
+
+### Prévisualiser un plateau
+
+Tu peux préparer une conduite sans avoir le matériel sous la main. Patche tes projecteurs avec
+les adresses que tu penses utiliser, programme normalement : la sortie est mémorisée même si
+rien n'est branché au bout. Fais-toi ensuite une vue qui montre ce que ça donne.
+
+1. Pose d'abord un **Panneau** sur toute la zone, avec `#000000` en fond. Pose-le en premier :
+   les faisceaux s'ajoutent à ce qui est derrière eux.
+2. Pose un **Faisceau (de face)** ou une **Tache au sol (de dessus)** par projecteur, à
+   l'endroit où il se trouve dans la salle. Choisis son projecteur dans le panneau de droite.
+3. Pour un Faisceau, règle son **angle** : 0 vers le bas pour une face ou une perche, 180 vers
+   le haut pour un contre, 90 à droite, 270 à gauche. Tout ce qui est entre deux donne une
+   diagonale — 35 pour une face en biais, 200 pour un contre qui remonte de côté.
+4. Ouvre le **Player**.
+
+Trois choses à savoir :
+
+- **La boîte du widget est le faisceau.** Le projecteur est au milieu de son bord haut : la
+  hauteur donne la portée, la largeur l'ouverture. Une case de large, c'est une découpe ; cinq
+  cases, c'est un wash. Il n'y a pas de réglage pour ça — tu l'étires à la souris.
+- **Un faisceau incliné sort de sa case, et c'est normal** : il pivote autour du projecteur,
+  comme un vrai. Pose le widget à l'endroit du projecteur et laisse le faisceau traverser.
+- **Deux faisceaux qui se croisent s'additionnent**, comme de la vraie lumière : un rouge et un
+  vert qui se recouvrent donnent du jaune à l'endroit du croisement.
+
+Dans l'éditeur de vue, les faisceaux restent visibles en veilleuse même quand les projecteurs
+sont éteints, pour que tu puisses les placer. Dans le Player, éteint veut dire invisible.
+
+Les projecteurs mobiles ne sont pas encore prévus : le faisceau ne bouge pas.
+
+### Modifier, supprimer, revenir en arrière
+
+Sélectionne un widget : le panneau de droite règle son apparence. **Supprimer ce widget**, en bas
+du panneau, le retire avec son flow (confirmation demandée).
+
+**Annuler / rétablir** — les boutons **↶** et **↷** en haut de l'éditeur, ou **Ctrl+Z** /
+**Ctrl+Maj+Z** (⌘ sur Mac). Ils défont l'ajout, le déplacement, le redimensionnement, les réglages
+d'un widget et ceux de la grille. Annuler une **suppression** recrée le widget à l'identique, son
+numéro, ses blocs et ses déclencheurs compris.
+
+L'historique ne dure que le temps de la page : il est vidé quand tu quittes l'éditeur. Les
+modifications faites dans l'éditeur de blocs ne sont pas concernées.
+
+### Copier et coller un widget
+
+Sélectionne un widget et **⌘C** (Ctrl+C), ou clic droit dessus → **Copier**. Puis **⌘V**, ou clic
+droit sur une case vide → **Coller**.
+
+La copie emporte tout : l'apparence, **les blocs** et les liaisons au contrôleur. Il ne reste qu'à
+changer ce qui diffère, par exemple le libellé et la mémoire rappelée.
+
+| Où ça colle | |
+|---|---|
+| **⌘V** sans case choisie | sur la première case libre, en lisant la grille de gauche à droite |
+| sur une case vide sélectionnée | à cette case |
+| sur plusieurs cases vides | une copie dans chacune : **⌘clic** ajoute une case, **Maj+clic** prend un rectangle |
+| en vue libre | au point du clic droit, à la taille d'origine |
+
+Une case occupée, ou trop petite pour la taille du widget, est sautée. **↶** retire tout le collage
+d'un coup.
+
+> **Une copie répond au même bouton que l'original.** Si le widget est lié à un bouton de ton
+> contrôleur, la copie l'est aussi : un appui déclenche les deux. Change ou retire la liaison de la
+> copie.
+
+### Les versions
+
+Le bouton **Versions** enregistre un point de restauration nommé — « avant refonte » — avec tous
+les widgets, leurs blocs, leurs déclencheurs et la grille. **Restaurer** remet la vue dans cet
+état, et l'état d'avant la restauration est gardé automatiquement comme une nouvelle version : tu
+peux donc revenir en arrière. Les versions disparaissent avec la vue.
+
+### Les modèles de vue
+
+Une vue peut être marquée **modèle** (page *Modèles de vue*). Elle devient une bibliothèque
+globale, indépendante de tout projet, et **+ Nouvelle vue** propose de partir d'elle.
+
+La vue est alors dupliquée — widgets et blocs compris — dans le projet actif, et chaque référence
+à un périphérique, à un objet de pack ou à une autre vue est réécrite vers l'équivalent du projet
+d'arrivée, retrouvé **par son nom**. Si aucune correspondance n'existe, le champ est vidé et un
+avertissement s'affiche, plutôt que de garder un lien mort.
+
+C'est surtout utile pour les dispositions complètes de contrôleurs physiques : un modèle pose tous
+les boutons avec leurs liaisons réelles, prêt à dupliquer dans n'importe quel projet.
+
+---
+
+## 6. L'éditeur de blocs
+
+Clique sur un widget pour ouvrir sa page de blocs : un canevas où tu relies le **Déclencheur** —
+déjà posé, et adapté au widget : appui et relâchement pour un pad, changement de valeur pour un
+fader — à une suite de blocs.
+
+| Geste | |
+|---|---|
+| poser un bloc | glisse-le depuis la palette, ou clic droit sur le canevas |
+| relier deux blocs | tire un trait entre leurs points de connexion |
+| tester | clic droit sur un bloc → **Déclencher** exécute tout le flow |
+| voir le code d'un bloc | double-clic sur le bloc : son code Python s'affiche en lecture seule |
+| supprimer | clic droit sur un bloc → **Supprimer** |
+| enregistrer | rien à faire, c'est automatique |
+
+Un bloc peut avoir plusieurs sorties et alimenter plusieurs blocs en parallèle. Le Déclencheur ne
+peut pas être supprimé s'il est le seul du canevas : un flow a toujours au moins un point d'entrée.
+
+Le bloc **Script Python**, et tout champ de code, s'écrit dans un éditeur avec coloration et
+autocomplétion. **⤢ Agrandir** ouvre le même code dans une fenêtre plus large ; les deux restent
+synchronisés.
+
+### La valeur du geste
+
+Un fader poussé à mi-course, un pad enfoncé à fond : le flow reçoit cette valeur sous le nom
+**`v`**, entre 0 et 1. Un widget XY donne `x` et `y`, une liste donne `index`.
+
+Tu t'en sers à trois endroits :
+
+- dans une **Condition** : `v > 0` distingue l'appui du relâchement ;
+- dans un champ de bloc qui propose « ou `$v` » : la valeur du geste part directement dans le
+  message ;
+- dans un **Script Python** : `ctx['v']`.
+
+---
+
+## 7. Le catalogue de blocs
+
+La palette est rangée **par pack**. Les blocs marqués d'un fondu prennent une durée en secondes :
+0 = instantané.
+
+**Pour tout** — pack `base`
+
+| Bloc | Réglages | Sorties |
+|---|---|---|
+| Condition | une expression, par exemple `v > 0` | `true`, `false` |
+| Script Python | du code — voir [pl.md](pl.md) | `default` |
+| Delay | des secondes d'attente — annulé par un Panic | `default` |
+| Étape suivante (GO) | le nom d'une liste (partagé entre plusieurs pads), le nombre d'étapes (8 maximum), ce qui se passe après la dernière | `1` à `8` |
+| Remettre à zéro une liste d'étapes | le nom de la liste à remettre à zéro | `default` |
+| Selon l'origine | — | `http`, `midi`, `osc`, `schedule`, `autre` |
+| Basculer état | une clé (nom libre) — un oui/non propre au widget | `on`, `off` |
+| Couleur du widget | une couleur — poussée à l'écran, oubliée au rechargement | `default` |
+| Couleur du pad + LED physique | une couleur, et le widget visé (vide = celui dont le flow tourne) — allume l'écran **et** le bouton du contrôleur | `default` |
+| Commande widget | une commande et ses paramètres — voir plus bas | `default` |
+| Changer de vue | la vue à afficher | `success`, `error` |
+| Déclencher un widget | le widget visé, dans n'importe quelle vue du projet — son flow tourne comme si on l'avait touché ; **Valeur** (facultative, 0 à 1) : comme si on avait mis ce fader à cette valeur, et le fader bouge à l'écran | `default` |
+| Appel HTTP | la méthode et l'adresse | `success`, `error` |
+| Panic (tout couper) | — coupe les sons, les séquences, les effets, les sorties, et annule les attentes en cours | `default` |
+
+Les compteurs d'**Étape suivante** et les états de **Basculer état** repartent à zéro quand le
+serveur redémarre.
+
+**Lumière** — pack `dmx`
+
+| Bloc | Réglages | Sorties |
+|---|---|---|
+| Régler des canaux DMX | un périphérique, des canaux et leurs valeurs, un **fondu** | `success`, `error` |
+| Régler des projecteurs | des projecteurs (vide = ceux qui sont sélectionnés), un ou plusieurs **rôles** à régler, un **fondu** — chaque projecteur applique le rôle sur son propre canal ; ceux qui n'ont pas ce rôle sont ignorés | `success`, `error` |
+| Régler le Nième rôle de la sélection | le rang du rôle, la valeur (au fader ou fixe), un **fondu** | `success`, `error` |
+| Afficher les rôles de la sélection | le premier fader, le premier pad, combien — écrit sur chaque fader le rôle qu'il règle vraiment | `default` |
+| Sélection projecteurs | des projecteurs, et le mode : remplace / ajoute / bascule | `default` |
+| Éclairer les pads de sélection | le premier pad de la rangée, combien, la veilleuse en % — à poser après une sélection | `default` |
+| Rappeler une mémoire | la mémoire, un **fondu** | `success`, `error` |
+| Enregistrer une mémoire | un nom (facultatif) — crée une mémoire avec les canaux touchés depuis le dernier enregistrement | `success`, `error` |
+| Enregistrer dans une mémoire | la mémoire à écraser — elle garde son nom | `success`, `error` |
+| Oublier les canaux touchés | — repart à zéro sans rien enregistrer | `default` |
+| Couleur d'après une mémoire | la mémoire, le widget visé, la luminosité en % — donne au pad la couleur que sa mémoire produirait | `success`, `error` |
+| Submaster (niveau d'une scène) | une mémoire ; son niveau vient du fader ou d'une valeur fixe | `success`, `error` |
+| Donner une mémoire à un fader | la mémoire et le numéro du fader — c'est l'assignation d'une console | `success`, `error` |
+| Niveau du fader (mémoire donnée) | le numéro du fader et son niveau — joue la mémoire qu'on lui a donnée, quelle qu'elle soit | `success`, `error` |
+| Grand master (niveau général) | le niveau, au fader ou fixe — s'applique à tout ce qui sort | `default` |
+| Effet sur des projecteurs | un nom, une forme (sinus, triangle, carré, chenillard, aléatoire), les projecteurs et le rôle animé, min et max, période, décalage, largeur, durée, ce qui se passe à la fin | `success`, `error` |
+| Effet sur des canaux DMX | pareil, mais sur des canaux (`1, 3-5`) d'un périphérique | `success`, `error` |
+| Arrêter l'effet | son nom (vide = tous), et si on remet les valeurs d'avant | `default` |
+| Entrer en mode aveugle | — | `blind` |
+| Aveugle : appliquer et sortir | un fondu | `live` |
+| Aveugle : annuler et sortir | — | `live` |
+| Highlight (repérer) | allumer la sélection à fond / rendre la lumière d'avant | `success`, `error` |
+
+**Son** — pack `audio`
+
+| Bloc | Réglages | Sorties |
+|---|---|---|
+| Lecture audio | un fichier, un groupe de lecture, le mode (exclusif / superposé), la position de départ, le volume | `on_start`, `on_end`, `error` |
+| Lecture / Pause | un fichier, un groupe, la position de départ, le volume — 1er appui lecture, suivant pause, puis reprise | `on_start`, `on_end`, `paused`, `resumed`, `error` |
+| Lecture (banque de chansons) | un fichier, un groupe, le volume — reprend au même pad, passe au morceau d'un autre pad du même groupe | `on_start`, `on_end`, `paused`, `resumed`, `error` |
+| Arrêt audio | un groupe, un **fondu** | `default` |
+| Volume (audio) | un groupe, un niveau (au fader ou fixe), un **fondu** | `default` |
+| Passe-bas au fader (audio) | un groupe — l'ouverture du filtre suit le fader : en haut rien n'est filtré, en bas il ne reste que le grave | `default` |
+| Passe-haut au fader (audio) | un groupe — même chose à l'envers : en haut rien n'est filtré, en bas le grave a disparu. Se cumule avec le passe-bas | `default` |
+| EQ grave au bouton (audio) | un groupe — le grave (sous ~200 Hz) suit le bouton : au milieu le son est intact, à gauche le grave disparaît presque, à droite il est poussé | `default` |
+| EQ médium au bouton (audio) | un groupe — même geste sur le médium (autour de 1 kHz, la voix) | `default` |
+| EQ aigu au bouton (audio) | un groupe — même geste sur l'aigu (au-dessus de ~4 kHz) | `default` |
+| Écho au fader (audio) | un groupe, un retard en ms, un taux de répétitions — la quantité d'écho suit le fader | `default` |
+| Reverb au fader (audio) | un groupe, une taille de salle, un amortissement — la quantité de reverb suit le fader | `default` |
+| Sauter à (audio) | un groupe, une position en secondes | `default` |
+| Précharger audio | un fichier — le prépare pour un départ sans délai | `default`, `error` |
+| Boucle : marquer début | un groupe — à appuyer pendant la lecture | `default` |
+| Boucle : marquer fin | un groupe — ferme la boucle ouverte | `activated`, `ignored` |
+| Boucle : désactiver | un groupe | `default` |
+
+**MIDI, OSC, séquences**
+
+| Bloc | Pack | Réglages | Sorties |
+|---|---|---|---|
+| Sortie MIDI | `midi` | un périphérique, le type de message, le canal (0-15), la note ou le contrôleur, la valeur (ou `$v`) | `success`, `error` |
+| Sortie OSC | `osc` | un périphérique, une adresse (`/cue/1`), des arguments (`"$v"` prend la valeur du geste) | `success`, `error` |
+| Régler la luminosité Hue | `hue` | une ou plusieurs lampes, une luminosité 0-1 (`"$v"` prend la valeur du geste) — ne touche pas à l'allumage | `success`, `error` |
+| Allumer/éteindre Hue | `hue` | une ou plusieurs lampes, l'état (allumé / éteint) | `success`, `error` |
+| Lancer séquence | `sequences` | une séquence, la boucle | `default`, `error` |
+| Arrêter séquence | `sequences` | une séquence | `default`, `error` |
+| Arrêter toutes les séquences | `sequences` | — | `default` |
+| Mettre en pause séquence | `sequences` | une séquence | `default`, `error` |
+| Reprendre séquence | `sequences` | une séquence | `default`, `error` |
+
+### Piloter un widget depuis un bloc
+
+Le bloc **Commande widget** envoie une instruction au widget dont le flow tourne. Chaque sorte de
+widget comprend les siennes et ignore le reste :
+
+| Widget | Commande | Paramètres | Effet |
+|---|---|---|---|
+| Minuteur | `set_remaining` | `{"seconds": 90}` | force le temps restant |
+| Liste à cocher | `add_item` | `{"text": "Nouvelle tâche"}` | ajoute une ligne |
+| Fader, Knob | `set_value` | `{"v": 0.75}` | comme un contrôle physique |
+| XY | `set_value` | `{"x": 0.2, "y": 0.8}` | déplace le point |
+| Texte | `set_text` | `{"v": "..."}` | remplace le texte modifiable |
+| Étiquette | `set_text` | `{"text": "..."}` | remplace le texte affiché |
+
+Rien n'est enregistré : tout revient à la normale au rechargement de la page. Les pads, le
+sélecteur de couleur et l'afficheur de projecteur n'ont pas de commande — le bloc **Couleur du
+widget** les couvre.
+
+Pour piloter un **autre** widget que celui dont le flow tourne, il faut passer par du code :
+`pl.call(...)` vers un point d'entrée nommé posé sur le flow de la cible. Voir [pl.md](pl.md).
+
+### Écrire du code dans un bloc
+
+Dans un bloc **Script Python**, deux choses sont déjà là : `ctx`, ce que ton code sait du
+déclenchement, et `pl`, tout le reste. `await` s'écrit directement, sans rien envelopper.
+
+```python
+pads = pl.view().widgets("pad")                      # les widgets de cette vue
+pl.widget("Master").set(color="#ff0000")             # lire et écrire un widget
+pl.entity("scene", "Noir")                           # un objet déclaré, par son NOM
+await pl.emit(command="set_remaining", seconds=30)   # parler au widget
+pl.state.set("banque", 2, scope="view")              # retenir entre deux appuis
+await pl.wait(2)                                     # attendre, coupé par un Panic
+```
+
+Les packs installés ajoutent leurs propres verbes : `pl.dmx.send(...)`, `pl.audio.play(...)`,
+`pl.midi.send(...)`, `pl.osc.send(...)`, `pl.sequence`,
+`pl.effects`.
+
+**La référence complète est dans [pl.md](pl.md)** : chaque verbe, ses paramètres, ce qu'il rend et
+ce qui peut rater. Elle n'est pas recopiée ici, pour qu'il n'y ait qu'un seul endroit à tenir à
+jour.
+
+### Écrire ton propre bloc
+
+*Construire → Bibliothèque de blocs.* Tu écris un bloc en Python avec exactement le mécanisme des
+blocs fournis : une description (son nom, sa catégorie, ses réglages, ses sorties) et une fonction
+qui dit quoi faire. Il apparaît aussitôt dans la palette.
+
+**Où il est enregistré.** padloom2 installé avec la commande `padloom2` range tes blocs dans son
+dossier de données (sous `blocks/`), à l'abri des mises à jour :
+
+- un bloc que tu crées apparaît dans la palette sous **base**, quel que soit le pack choisi ;
+- un bloc fourni par un pack se lit mais ne se modifie pas et ne se supprime pas. Son bouton
+  **Personnaliser** en fait une copie à toi : même code, nom suivi de `_perso` (`assign_scene_perso`),
+  libellé suivi de « (perso) », rangée avec les blocs de son pack. Tu modifies la copie comme tu
+  veux ;
+- l'original ne bouge pas : les flows qui l'emploient le gardent, et il reçoit les corrections des
+  mises à jour. Pour qu'un flow prenne ta copie, pose-la à la place de l'original dans le flow ;
+- aucun bloc ne se range dans un autre pack.
+
+Une version modifiée d'un bloc de pack enregistrée avant l'arrivée de **Personnaliser** garde son
+nom et remplace toujours l'originale. La supprimer fait revenir l'originale.
+
+Depuis une copie du dépôt, le bloc va dans le dossier du pack choisi, et tout reste possible, y
+compris modifier un bloc fourni par un pack. **Personnaliser** y range la copie dans le dossier du
+pack d'origine.
+
+Le détail, avec un exemple complet, est dans [pl.md](pl.md), section « Où écrire du code ».
+
+---
+
+## 8. Les contrôleurs physiques : MIDI, OSC, retour LED
+
+Un widget peut être actionné autrement qu'au doigt sur l'écran — et par plusieurs choses à la
+fois, de types différents. Tout se règle dans le **panneau du bloc Déclencheur**, sur la page de
+blocs du widget.
+
+### Lier un bouton physique
+
+Pack `midi`. Panneau du bloc Déclencheur → **Apprendre** → appuie sur le bouton, ou bouge le
+fader. La liaison est mémorisée sans que tu aies à connaître un numéro de note.
+
+**Elle est propre à la vue.** Le même bouton physique peut piloter un widget différent selon la
+vue affichée — c'est ce qui permet de changer tout le sens d'un contrôleur en changeant de vue,
+sans rien reconfigurer.
+
+Un pad envoie l'appui **et** le relâchement : c'est le même bouton, décrit deux fois. Une
+Condition `v > 0` sépare les deux dans le flow.
+
+### Déclencher par OSC
+
+Pack `osc`. padloom2 écoute les messages OSC sur le port UDP **9000** de la machine (réglable, et
+désactivable).
+
+Dans le panneau du bloc Déclencheur, champ **Entrée OSC** : tape l'adresse (`/pad/1`, les jokers
+`*` sont acceptés : `/pad/*`) ou clique **Apprendre** puis envoie le message depuis ton
+application — l'adresse est recopiée.
+
+Le premier argument numérique devient `v`, de 0 à 1, comme un fader ; un message sans argument
+vaut 1. L'adresse et les arguments complets restent disponibles pour un script. Si tu bouges un
+fader OSC très vite, seul le dernier message est pris en compte.
+
+Pas d'authentification : à réserver à un réseau de confiance.
+
+### Déclencher à heure fixe
+
+Pack `scheduler`. Dans le panneau du bloc Déclencheur, rubrique **Planifié** : règle **Toutes les
+N secondes**, ou **À** une heure précise (avec les jours de la semaine si tu veux la limiter). Le
+flow part tout seul, même si aucune vue n'est ouverte dans un Player. L'heure est celle de la
+machine qui fait tourner padloom2 ; un déclenchement manqué parce qu'elle était éteinte est
+sauté. Dans le flow, `v` vaut 1, et *Selon l'origine* sort par `schedule`.
+
+### Le retour LED
+
+Quand un widget est lié à un pad coloré, un bloc peut y pousser une couleur — **Couleur du pad +
+LED physique** allume l'écran et le bouton en même temps.
+
+Le pack `dmx` s'en sert tout seul : dès qu'un envoi touche les canaux d'un projecteur, le pad qui
+le représente prend sa couleur réelle, sans délai perceptible.
+
+Un seuil à connaître : **une couleur trop sombre éteint la LED** tout en restant visible à
+l'écran. C'est ce qui permet à un pad d'être éteint au repos sur le contrôleur et quand même
+lisible sur l'écran. En pratique, en dessous d'un quart de luminosité, le bouton physique
+s'éteint.
+
+**Launchpad** : le passage en mode programmeur est automatique. Choisis le port dont le nom
+contient « MIDI ».
+
+---
+
+## 9. Le Player
+
+Vue plein écran, sans navigation. Actionner un widget exécute son flow tout de suite ; les retours
+— la couleur d'un pad, un afficheur de projecteur, un vumètre — arrivent en direct.
+
+Pour passer d'une vue à l'autre sur le même Player, utilise le bloc **Changer de vue**.
+
+> ⚠️ **N'ouvre pas la même vue dans deux onglets en même temps**, ni deux vues liées au même
+> contrôleur physique. Quand un bouton physique est enfoncé, padloom2 ne peut pas deviner quel
+> onglet tu regardes, et le comportement devient imprévisible.
+
+Un bouton **Plein écran** discret, en haut à droite, apparaît au survol. Sur téléphone, la grille
+est mise à l'échelle pour occuper tout l'écran disponible, en portrait comme en paysage ; sur
+ordinateur l'affichage garde la taille que tu as réglée.
+
+**Installer le Player comme une application** sur un téléphone (« Ajouter à l'écran d'accueil »)
+demande une connexion sécurisée, ce que l'adresse habituelle en `:8080` ne permet pas. padloom2
+est aussi servi en HTTPS sur `:8443` pour ça ; la procédure est dans deploy.md. En
+attendant, le bouton Plein écran donne le même résultat visuel sans rien installer.
+
+---
+
+## 10. Le son
+
+Pack `audio`.
+
+**Où vivent les fichiers.** Dans une bibliothèque de sons sur la machine. Le champ « Fichier » d'un
+bloc audio ouvre un navigateur qui la parcourt, avec un bouton pour importer un son depuis ton
+ordinateur. Un son importé est rangé à plat, et jamais écrasé : un fichier de même nom mais de
+contenu différent arrive sous un autre nom.
+
+**La sortie matérielle** se choisit dans *Déclarer → Sortie audio* : c'est un réglage global de la
+machine, pas du projet.
+
+**Un groupe de lecture est un nom que tu choisis**, pas une sortie physique. Deux sons lancés sur
+le même groupe se disputent la place — c'est ce qu'on veut pour une bande-son, où le morceau
+suivant remplace le précédent. Sur deux groupes différents, ils se superposent. Le mode
+**exclusif** remplace, le mode **superposé** ajoute.
+
+Ce nom sert ensuite partout : le bloc Arrêt, le bloc Volume, le vumètre, le spectre et le lecteur
+audio désignent tous le groupe par son nom.
+
+**Le pad d'une banque de chansons** — le bloc *Lecture (banque de chansons)* — devient rouge
+pendant la lecture, orange en pause, et reprend sa couleur à la fin. Appuyer à nouveau dessus
+reprend la lecture ; appuyer sur un autre pad du même groupe passe à son morceau.
+
+---
+
+## 11. La lumière
+
+Pack `dmx`. Tout ce qui suit disparaît si on le retire.
+
+De quoi piloter beaucoup de circuits — dix-huit projecteurs RGB, par exemple — avec peu de faders,
+à la manière d'une console.
+
+### Patcher les projecteurs
+
+*Déclarer → Projecteurs.* Un projecteur, c'est un périphérique DMX, un **canal de base** et la
+liste de ses **rôles** : quel canal fait quoi, compté à partir du canal de base.
+
+Les rôles sont des noms libres. `red`, `green`, `blue` et `dimmer` sont ceux que lisent
+l'afficheur de projecteur et le retour LED, mais tu peux en inventer d'autres — `mode`, `pan`,
+`tilt`. Une **catégorie**, texte libre elle aussi (« Face », « Contre »), sert à les regrouper
+visuellement sur la page.
+
+**Les modèles de projecteur** gardent un nom, une catégorie et des rôles pour ne pas les retaper.
+À la création d'un projecteur, le champ « Modèle » les pré-remplit. Le modèle est **copié** : le
+modifier plus tard ne change pas les projecteurs déjà créés. Les modèles sont communs à tous les
+projets.
+
+### Le geste d'une console
+
+1. **Sélectionner** — un pad avec le bloc **Sélection projecteurs** désigne un ou plusieurs
+   projecteurs. Le mode **bascule** en fait un interrupteur : un appui l'ajoute à la sélection, un
+   second l'en retire, donc tu en tiens autant que tu veux. Pose un bloc **Éclairer les pads de
+   sélection** derrière pour voir lesquels sont en service : les sélectionnés gardent leur pleine
+   couleur, les autres passent en veilleuse, à l'écran comme sur le contrôleur.
+2. **Régler** — un banc de faders avec le bloc **Régler des projecteurs**, la liste de projecteurs
+   laissée **vide**, applique la valeur du fader au rôle demandé sur chacun des projecteurs
+   sélectionnés. Huit faders suffisent donc à régler n'importe quel projecteur.
+3. **Enregistrer** — un pad **Enregistrer une mémoire** capture les seuls canaux que tu as touchés
+   depuis le dernier enregistrement. La lumière en sortie ne bouge pas.
+4. **Rappeler** — un pad **Rappeler une mémoire** renvoie ses valeurs, avec un fondu si tu en
+   règles un.
+5. **Changer de mode** — un pad **Changer de vue** bascule le contrôleur physique d'une vue à
+   l'autre. Les mêmes boutons changent de sens sans qu'on reconfigure quoi que ce soit.
+
+Le contenu d'une mémoire reste modifiable après coup depuis *Déclarer → Mémoires* : pas besoin de
+tout réenregistrer pour corriger un canal.
+
+### Les faders qui suivent la sélection
+
+Un fader réglé sur « rouge » ment dès qu'on sélectionne un projecteur qui n'a pas ce rôle — un
+laser a pan, tilt, zoom. Deux blocs règlent ça : **Régler le Nième rôle de la sélection**
+vise le rôle par son rang plutôt que par son nom, et **Afficher les rôles de la sélection**, posé
+juste après une sélection, écrit sur chaque fader le rôle qu'il règle vraiment et donne au pad du
+dessus la couleur de ce rôle.
+
+### Le mode aveugle
+
+Un pad **Entrer en mode aveugle**, et tant qu'il est actif, les faders et les rappels de mémoire
+ne changent plus la lumière : ils ne touchent qu'un état de travail. Tu prépares un état et tu
+**l'enregistres** sans que ça se voie en salle.
+
+**Aveugle : appliquer et sortir** envoie ce que tu as préparé, avec un fondu si tu veux ;
+**Aveugle : annuler et sortir** l'oublie. Pour savoir où tu en es, mets un bloc Couleur du widget
+sur la sortie `blind` du premier et un autre sur `live` des deux autres. Le mode se perd au
+redémarrage du serveur.
+
+### Repérer un projecteur
+
+**Highlight — Allumer la sélection à fond** met les projecteurs sélectionnés en pleine lumière
+blanche pour les repérer d'un coup d'œil ; **Rendre la lumière d'avant** remet ce qu'il y avait.
+Ça ne touche pas à ce que tu es en train de préparer, donc ça n'entre pas dans une mémoire
+enregistrée, et ça marche aussi en mode aveugle.
+
+### Les submasters
+
+Un fader avec le bloc **Submaster (niveau d'une scène)** règle de 0 à 100 % l'intensité d'une
+mémoire.
+
+Plusieurs submasters se **mélangent** : chaque canal prend la plus haute des valeurs demandées —
+une mémoire rouge et une mémoire bleue montées ensemble donnent du violet. Seuls les canaux
+d'intensité (dimmer, rouge, vert, bleu, blanc, ambre…) sont mis à l'échelle ; un canal comme
+`mode`, `pan` ou `tilt` prend la valeur de la mémoire telle quelle tant que le fader n'est pas à
+zéro.
+
+Le **Panic** remet tous les niveaux à zéro.
+
+### Les effets
+
+Un effet anime des canaux en continu : une respiration, un chenillard, un scintillement. Il porte
+un **nom**, et c'est par ce nom qu'on l'arrête — relancer le même nom remplace l'effet en cours.
+
+Posé sur un pad, il tourne jusqu'à un bloc **Arrêter l'effet** ou un Panic. Posé dans une
+séquence, il dure le temps de son bloc. Un autre envoi sur un de ses canaux — un fondu, une
+mémoire — lui prend la main sur ce canal.
+
+### Le simulateur lumière
+
+Une image 3D d'un petit plateau éclairé — projecteurs, guirlandes, personnages et décor —,
+mémoire par mémoire. Elle sert à montrer une intention de lumière à un metteur en scène avant
+d'être en salle, puis à lui montrer en direct ce que joue la console.
+
+C'est le pack `simu`, à part du pack `dmx` : l'un peut être là sans l'autre.
+
+#### Ouvrir le simulateur
+
+Menu **Construire → Simulateur**.
+
+**Un projet padloom2 est un spectacle.** La page ouvre le spectacle du projet choisi dans la
+barre du haut ; changer de projet change de spectacle. La première fois, le spectacle d'un
+projet est **vide** : un plateau nu de 8 m sur 6, sans projecteur ni décor, et une mémoire à
+remplir, *Mémoire 1*. Le simulateur rouvre sur la dernière mémoire que tu as choisie.
+
+À l'ouverture, un message *Préparation de la 3D…* s'affiche une seconde ou deux, plus longtemps
+sur un ordinateur ancien : la page ne répond pas pendant ce temps, c'est normal.
+
+La page est bâtie comme l'éditeur de vues :
+
+| Où | Ce qu'il y a |
+|---|---|
+| **la barre**, en haut | **← Construire**, **Plan \| Vue 3D**, le menu **Salle**, **Annuler**, **Rétablir**, **Versions**, **Exporter…**, **Direct ↗** |
+| **Éléments**, à gauche | ce que tu poses sur le plateau (voir plus bas). **Rechercher** filtre la liste |
+| **au centre** | le plan de feu ou la Vue 3D, et dessous la rangée **Mémoires** |
+| **l'inspecteur**, à droite | il n'apparaît que quand quelque chose est choisi : un projecteur, une guirlande, un personnage ou un élément de décor, une mémoire, ou le plateau |
+
+**Tout s'enregistre tout seul.** Si un enregistrement échoue, un bandeau rouge *Non enregistré*
+dit pourquoi — un réglage refusé, le serveur arrêté. **Annuler** et **Rétablir** (ou ⌘Z et ⇧⌘Z)
+reviennent un geste en arrière ou en avant : un curseur qu'on fait glisser compte pour un seul
+geste.
+
+Tout ce que fait le simulateur — le spectacle, ses versions, ses images — est rangé dans le
+projet. **Exporter** le projet (page *Projets*) l'emporte donc entier : celui qui l'importe sur
+sa machine rouvre le simulateur exactement comme tu l'as laissé.
+
+Il faut un navigateur récent qui sache faire de la 3D (Chrome, Safari, Firefox). L'image est
+d'abord un peu granuleuse puis s'adoucit en une seconde : c'est normal, elle s'affine image
+après image, et le calcul s'arrête dès qu'elle est stable.
+
+#### Poser des éléments
+
+La palette **Éléments**, à gauche, a quatre familles :
+
+| Famille | Ce qu'il y a |
+|---|---|
+| *Lumière* | PC, PAR 64, Découpe, PAR LED, Guirlande |
+| *Plateau* | Personnage, Table, Chaise, Praticable, Tête de rhinocéros |
+| *Personnages et décor* | ceux du spectacle qui ne sont pas posés dans la mémoire choisie |
+| *Déjà dans le projet* | les projecteurs du projet que le plan ne montre pas encore, avec leur univers et leur adresse |
+
+| Geste | Effet |
+|---|---|
+| **toucher** un élément | il est ajouté ; un élément de *Personnages et décor* revient à sa dernière place dans cette mémoire |
+| le **glisser** sur le plan | il se pose là où tu le lâches ; un projecteur de *Déjà dans le projet* s'accroche là |
+| le **glisser** sur la Vue 3D | comme le toucher : il est ajouté à sa place de départ, au-dessus du plateau ou au sol. Pour choisir l'endroit, passe par le plan |
+
+Un personnage ou un élément de décor ajouté n'est posé que dans la mémoire choisie : dans les
+autres, il attend sous *Personnages et décor*. Un projecteur, lui, est accroché pour tout le
+spectacle.
+
+#### Le plan et la Vue 3D
+
+**Plan | Vue 3D**, dans la barre, bascule entre le plan de feu vu de dessus et l'image 3D. Les
+deux montrent la mémoire choisie.
+
+Le **plan de feu** montre accroches, faisceaux, numéros, guirlandes (une pastille par ampoule)
+et éléments. Il s'ouvre cadré sur le plateau et ce qui est accroché autour.
+
+| Geste, sur le plan | Effet |
+|---|---|
+| Molette, ou pincer | zoomer, autour du point sous le pointeur ; les noms gardent leur taille |
+| **−** et **+**, en bas à droite | dézoomer, zoomer, autour du centre |
+| Glisser le vide | déplacer le plan |
+| **Tout voir**, ou double-cliquer le vide | recadrer sur tout : le plateau, les faces en salle, les guirlandes |
+| Toucher un projecteur, un élément ou une guirlande | le choisir |
+| Glisser un projecteur, sa visée (la croix) ou une guirlande | déplacer l'accroche, la visée, la guirlande entière |
+| Choisir une guirlande, puis glisser un de ses **deux ronds** | déplacer ce bout seul : la guirlande s'allonge, se raccourcit ou pivote (la hauteur des bouts se règle dans l'inspecteur) |
+| Glisser un personnage ou un objet | le déplacer, dans la mémoire choisie |
+| Toucher le vide | ne plus rien choisir |
+
+| Geste, en Vue 3D | Effet |
+|---|---|
+| Glisser un projecteur (son numéro) | le viser : sa tache suit le pointeur, au sol ou sur le fond |
+| Glisser ailleurs, même depuis un personnage ou un objet | tourner autour du plateau |
+| Pincer, ou la molette | se rapprocher, s'éloigner |
+| Toucher un numéro de projecteur, un personnage ou un objet | le choisir |
+| Toucher une ampoule | l'ajouter à la sélection de sa guirlande, ou l'en retirer |
+
+En Vue 3D, seule la visée d'un projecteur se règle à la souris. Les personnages et le décor ne
+s'y déplacent pas : choisis-les, puis règle leur **place** et leur **orientation** dans
+l'inspecteur, ou glisse-les sur le plan. L'accroche d'un projecteur se règle dans l'inspecteur
+ou sur le plan.
+
+**Choisir ce qui est sous le pointeur.** La règle est la même sur le plan et en Vue 3D :
+
+- toucher un objet le choisit, et l'inspecteur s'ouvre sur lui ;
+- quand plusieurs objets sont sous le pointeur, le plus proche gagne ;
+- à égalité, en Vue 3D le personnage passe devant ; sur le plan, le projecteur ;
+- re-cliquer au même endroit prend l'objet suivant dessous, et ainsi de suite en boucle.
+
+#### L'inspecteur
+
+Il sépare toujours deux choses : en haut, ce qui vaut pour **tout le spectacle** ; sous
+**Dans** *nom de la mémoire*, ce qui change **d'une mémoire à l'autre**.
+
+| Choisi | En haut (tout le spectacle) | Dans la mémoire choisie |
+|---|---|---|
+| **un projecteur** | nom, univers, adresse, gélatine, ouverture, accroche et visée (en mètres) ; sous **Appareil**, le type, la netteté, les couteaux, la rotation | le **niveau** ; la **couleur** d'un PAR LED |
+| **une guirlande** | nom, univers, adresse, nombre d'ampoules, flèche, points d'accroche côté jardin et côté cour | ses **ampoules** (voir plus bas) |
+| **un personnage ou un élément** | nom, couleurs (haut et bas pour un personnage), dimensions d'un praticable, taille de la tête | posture d'un personnage (debout, en robe, bras levés, assis, prostré), place, orientation, **Même place partout**, **Retirer de cette mémoire** |
+| **une mémoire** | — | sa fiche (voir *Les mémoires*) |
+| **le plateau** (*Salle → Plateau…*) | dimensions, sol, fond, brouillard | — |
+
+Le projecteur choisi a aussi **Solo** (lui seul allumé, à l'écran seulement), **Miroir** (une
+copie symétrique jardin / cour) et **Supprimer**.
+
+La place d'un personnage ou d'un objet est propre à chaque mémoire : le déplacer dans l'une ne
+le déplace pas dans les autres. **Même place partout** le met à cette place dans toutes.
+
+**Les ampoules d'une guirlande.** Choisis la guirlande : la grille de ses ampoules permet d'en
+choisir une, plusieurs, **Toutes**, **1 sur 2** ou **Inverser**, puis leur niveau (**0**,
+**100**, **Irrégulier**) et leur couleur. Chaque ampoule a sa couleur dans chaque mémoire ; la
+couleur donnée à la guirlande ne sert que pour une ampoule à qui la mémoire n'en donne pas.
+
+#### Le patch : un projecteur du simulateur est un projecteur du projet
+
+Chaque projecteur posé dans le simulateur **est** un projecteur du projet, celui que tu vois dans
+*Déclarer → Projecteurs* et que tes vues font jouer. Son nom, son univers et son adresse sont les
+mêmes des deux côtés : change l'adresse ici, elle a changé dans Projecteurs ; change-la dans
+Projecteurs, le simulateur la montre en deux secondes. Rien à recopier, aucun bouton.
+
+| Tu fais, dans le simulateur | Dans le projet |
+|---|---|
+| **ajouter** un PC, un PAR 64, une découpe | un projecteur d'un canal (`dimmer`), au premier canal libre de l'univers |
+| **ajouter** un PAR LED | un projecteur de trois canaux : rouge, vert, bleu (`red`, `green`, `blue`), sans intensité |
+| **Miroir** | un projecteur de plus, à l'adresse libre suivante |
+| changer le **type** | les canaux suivent (un PC devenu PAR LED prend rouge, vert, bleu) |
+| changer l'**univers** ou l'**adresse** | le même changement |
+| **Supprimer** | rien : le projecteur reste dans le projet, et revient sous *Déjà dans le projet* |
+
+Le simulateur ne garde pour lui que ce qui sert au dessin : l'accroche, la visée, l'ouverture,
+la netteté, les couteaux, la gélatine et le type d'appareil.
+
+**Un projecteur déjà déclaré dans le projet** (tu reproduis ce qui est accroché dans la salle)
+apparaît sous *Déjà dans le projet* : touché, il s'accroche au-dessus du plateau, à viser
+ensuite ; glissé, là où tu le lâches. S'il a rouge, vert et bleu, il devient un PAR LED ; s'il a
+des canaux par ampoule, une guirlande.
+
+**Un autre mode DMX.** Si ton appareil n'a pas trois canaux rouge, vert, bleu (un modèle
+multi-canaux, avec intensité, blanc, stroboscope…), règle ses canaux dans *Déclarer →
+Projecteurs* : le simulateur les garde, même si tu changes son type. Un PAR LED que le
+simulateur avait créé avec quatre canaux (intensité, rouge, vert, bleu) est ramené à trois à
+l'ouverture de la page, et ses mémoires suivent : chaque couleur y est multipliée par
+l'intensité, la lumière jouée ne change pas. Une mémoire ne retient, dans le simulateur, que les
+canaux qu'il sait dessiner (intensité, rouge, vert, bleu) ; l'export *Niveaux DMX* suppose, lui,
+la disposition par défaut.
+
+**Hors patch.** Un projecteur qui n'est pas dans le projet est marqué *hors patch* : rien ne lui
+est envoyé. C'est le cas de ceux posés quand le projet n'a encore aucun univers DMX, et de ceux
+dont tu as supprimé le projecteur dans Projecteurs — ils gardent leur place, leurs réglages et
+leur dernière adresse. **Mettre au patch**, dans l'inspecteur, l'ajoute au projet à cette adresse.
+
+**Commencer sans matériel DMX.** Rien n'oblige à déclarer un univers pour concevoir une lumière :
+pose les projecteurs, compose les mémoires, sors les images. Le jour où tu as un boîtier, déclare
+son univers dans *Périphériques* : un bouton **Tout mettre au patch** apparaît au bas de la palette
+*Éléments*, avec le nombre de lumières concernées. Il les ajoute toutes au projet, à leurs
+adresses, et les mémoires du simulateur deviennent celles du projet.
+
+**Une adresse partagée.** Quand deux appareils se partagent un circuit DMX, une **pastille
+rouge** le signale sur chacun : sur son symbole au plan (au départ d'une guirlande), et à côté
+de son **Adresse** dans l'inspecteur, où le survol nomme l'autre appareil (*Partagée avec
+Guirlande avant*). Change l'adresse de l'un : la pastille disparaît des deux.
+
+**Une guirlande** est, elle aussi, un projecteur du projet, de catégorie *Guirlande* : **trois
+canaux par ampoule**, rouge, vert, bleu, à la suite (une guirlande de 16 ampoules prend 48
+canaux). Ses canaux s'appellent `red_1`, `green_1`, `blue_1` pour la première ampoule, `red_2`…
+pour la deuxième, jusqu'à `blue_16` : à la console, tu la règles entière ou ampoule par ampoule.
+
+| | |
+|---|---|
+| ajouter une **Guirlande** | la crée dans le projet, au premier canal libre de l'univers |
+| changer le nombre d'ampoules | réécrit ses canaux, à la même adresse de départ |
+| **Mettre au patch** une guirlande hors patch | la crée à son adresse si ces canaux sont libres, sinon au premier canal libre (une guirlande d'un ancien fichier comptait un canal par ampoule) |
+| supprimer la guirlande ici | elle reste dans Projecteurs ; *Déjà dans le projet* la refait guirlande |
+
+#### Les mémoires
+
+**La rangée Mémoires**, sous le plan ou la Vue 3D, a une puce par mémoire, dans l'ordre du
+spectacle, avec son numéro ; `+1` dit qu'elle a une variante de plus. Toucher une puce montre
+cet état sur le plan et en 3D (sans fondu) et ouvre la **fiche** de la mémoire dans
+l'inspecteur : nom, intention, fondu, exposition, variantes, niveaux de tous les projecteurs et
+guirlandes, image de référence, **Comparer…**, **← →** pour la déplacer dans la suite,
+**Dupliquer**, **Supprimer**.
+
+| Geste | Effet |
+|---|---|
+| **+ Nouvelle**, au bout de la rangée | une mémoire **vide** au bout : tout à 0, guirlandes comprises, et personne sur le plateau |
+| **Dupliquer**, dans la fiche | une copie telle quelle (niveaux, couleurs, qui est posé et où), rangée juste après |
+| **← →**, dans la fiche | la déplace dans la suite, avec toutes ses variantes |
+| **×**, sur la puce choisie | la supprime du spectacle, avec ses variantes ; **Annuler** la remet |
+| **Supprimer**, dans la fiche | la retire du spectacle, ou seulement la variante affichée s'il y en a plusieurs |
+
+Un spectacle garde toujours au moins une mémoire : quand il n'en reste qu'une, le × disparaît.
+
+Dans la fiche, la ligne d'une guirlande a **un seul curseur** pour toutes ses ampoules : il
+montre la plus forte, et les règle toutes ensemble en gardant leurs écarts — des ampoules à 80
+et 40 % passent à 40 et 20 %. Pour les régler une à une, choisis la guirlande.
+
+**Qui est sur le plateau.** Chaque mémoire a ses personnages et son décor posés, chacun à sa
+place. Ceux du spectacle qui ne sont pas posés dans la mémoire choisie attendent dans
+*Éléments*, sous **Personnages et décor** : glisse-en un sur le plan pour le poser là, ou
+touche-le pour le poser à sa dernière place dans cette mémoire.
+Dans l'inspecteur, **Retirer de cette mémoire** l'enlève du plateau : il retourne dans la liste.
+Retirer n'est pas supprimer : il reste dans le spectacle et dans les autres mémoires.
+
+**Variantes : gardée ou brouillon.** Une mémoire peut avoir plusieurs **variantes** (A, B…) :
+la même scène éclairée autrement. Une seule est **gardée** (★) : c'est celle qui se jouera. Les
+autres sont en **brouillon** : conservées, visibles et modifiables, mais jamais jouées. Elles se
+règlent dans la fiche, sous *Variantes*.
+
+| Geste | Effet |
+|---|---|
+| **+** après les variantes | copie la variante affichée sous la lettre suivante (B, C…) ; la copie naît en brouillon |
+| **☆ Garder** (sur un brouillon) | elle devient la gardée (★), l'ancienne passe en brouillon |
+| **Supprimer** la variante gardée | la variante suivante devient la gardée |
+
+Le nom est celui de la mémoire : le changer le change pour toutes ses variantes. Une mémoire
+sans variante est toujours gardée.
+
+**Les mémoires du simulateur sont celles du projet.** Chaque puce de la rangée **est** une
+mémoire du projet, celle que tes pads rappellent et que la conduite joue. Elle porte son nom, et
+ses niveaux sont ceux réglés ici : rien à recopier, aucun bouton.
+
+| Tu fais | Ce qui se passe |
+|---|---|
+| tu changes un niveau, la couleur d'un PAR LED ou une ampoule de guirlande dans le simulateur | la mémoire change, en deux secondes |
+| tu enregistres dans la mémoire à la console (*Enregistrer dans une mémoire*) | le simulateur la montre, en deux secondes |
+| tu renommes la mémoire, ici ou dans padloom2 | l'autre suit |
+| **+ Nouvelle**, ou **Dupliquer** | une mémoire de plus dans le projet (vide, ou à l'image de celle dupliquée) |
+| **☆ Garder** une variante | la variante **prend la place** de l'ancienne gardée, avec ses niveaux à elle : les pads qui rappelaient la mémoire jouent maintenant cette variante |
+| tu supprimes une mémoire dans le simulateur | elle reste dans le projet |
+| tu supprimes la mémoire dans padloom2 | le simulateur la garde ; **Recréer la mémoire**, dans sa fiche, la remet dans le projet |
+
+Ce qui n'est pas dans la mémoire du projet :
+
+- les **brouillons** : ils ne se jouent pas ;
+- les projecteurs **hors patch**, et les canaux que le simulateur ne sait pas dessiner (pan,
+  blanc, ambre…) : ceux qu'une mémoire a déjà, réglés à la console, y restent tels quels.
+
+Il faut au moins un projecteur au patch pour que les mémoires arrivent dans le projet : un
+spectacle encore *hors patch* n'en crée aucune.
+
+**Le niveau d'un PAR LED.** S'il a un canal d'intensité, c'est lui qui porte le niveau et les
+couleurs restent pleines. Sinon (trois canaux), le niveau est dans les couleurs : un orange à
+50 % donne rouge 128, vert 64, bleu 0. Dans l'autre sens, le niveau est la plus forte des trois
+couleurs, et la couleur ce qui reste une fois divisée par lui.
+
+Un canal que la mémoire n'a pas vaut 0 dans le simulateur : si tu enregistres à la console avec
+seulement la face touchée, le simulateur montre la face seule. Le simulateur, lui, écrit tout
+dans la mémoire, éteints compris.
+
+**L'intention et l'image de référence.** D'une salle à l'autre, le matériel change : ce qui reste
+d'une mémoire, c'est ce qu'elle veut dire. Chaque mémoire garde donc deux choses pour être
+refaite ailleurs :
+
+- son **intention**, un texte libre, dans sa fiche ;
+- son **image de référence** : **Garder l'image de référence**, dans sa fiche, calcule l'image
+  (au cadrage du spectacle, avec son nom et son intention) et la range dans le projet. Elle
+  s'affiche dans la fiche ; la toucher l'ouvre en grand. **Remplacer l'image de référence** en
+  garde une nouvelle : c'est toujours la dernière qui s'affiche, les précédentes restent sous
+  leur version.
+
+**Comparer…**, dans la fiche, ouvre deux images côte à côte. Au départ, la mémoire choisie est
+mise face à son image de référence, sinon à une autre de ses variantes, sinon à la mémoire
+suivante ; chaque côté se change par son menu, puis **Comparer** calcule les deux images.
+**Afficher celle-ci** ferme la fenêtre sur cette mémoire, en Vue 3D. Compte une seconde ou deux
+par image.
+
+#### Les listes Lumières
+
+**Lumières**, en haut à droite du plan et de la Vue 3D, ouvre la liste des projecteurs et des
+guirlandes. Le plan et la Vue 3D ont chacun la leur, et **aucune ne change le spectacle** : ni
+les mémoires, ni ce que reçoit la console, ni les images exportées.
+
+| | Sur le plan | En Vue 3D |
+|---|---|---|
+| Décocher une lumière | elle disparaît du plan : ni symbole, ni faisceau, ni numéro, et on ne peut plus la toucher | elle s'éteint à l'image, pour mieux regarder les autres |
+| Tout d'un coup | **Tout afficher**, **Tout cacher** | **Tout rallumer** |
+| Changer de mémoire | la liste reste | la liste reste |
+| Recharger la page | la liste reste, sur cet ordinateur et pour ce projet | tout se rallume |
+
+Le bouton porte le nombre de lumières décochées.
+
+#### Les salles
+
+Tu rejoues dans les mêmes salles, pas forcément les mêmes spectacles. Une **salle** est une fiche
+rangée à part, commune à tous les projets : son plateau (dimensions, sol, fond), son accroche
+(les projecteurs et les guirlandes, leur place, leur visée, leur gélatine) et leurs adresses.
+
+Les fiches se déclarent dans **Déclarer → Salles**, comme les projecteurs. Chaque ligne dit le
+plateau et le nombre de projecteurs et de guirlandes.
+
+| Geste | Effet |
+|---|---|
+| **+ Ajouter** | une fiche neuve, copiée du spectacle du projet en cours : son plateau et son accroche. Donne-lui un nom, corrige le plateau si besoin, **Enregistrer** |
+| **Modifier** | change le nom, les dimensions, le sol, le fond. **Reprendre l'accroche du spectacle** remplace l'accroche de la fiche par celle du spectacle en cours |
+| **Supprimer** | retire la fiche ; les spectacles où elle a été posée gardent leur copie |
+| **Rechercher** | filtre par nom |
+
+Pour changer l'accroche d'une salle : pose-la dans un spectacle, corrige-la dans le simulateur,
+puis **Modifier → Reprendre l'accroche du spectacle**.
+
+Le menu **Salle** de la barre du simulateur montre la salle posée et la liste des fiches ; en
+choisir une la **pose** : le spectacle prend une **copie** de la fiche, son plateau et son
+accroche remplacent les siens. Corriger l'accroche ensuite ne change que le spectacle. Le même
+menu ouvre **Plateau…**, pour régler le plateau du spectacle seul.
+
+**Poser une salle**, dans l'ordre :
+
+1. l'image de chaque mémoire gardée, dans la salle que tu quittes, devient son **image de
+   référence** (son nom de fichier dit de quelle salle elle vient) ;
+2. le spectacle est gardé en version (« avant salle … ») ;
+3. les projecteurs et les guirlandes de la salle arrivent. Un projecteur ou une guirlande qui
+   porte **le même nom** qu'avant reste le même projecteur du projet (à sa nouvelle adresse) et
+   **garde ses niveaux** (et ses couleurs) dans chaque mémoire ; un neuf part éteint ; celui que
+   la salle n'a pas est **retiré du projet** (la fenêtre de confirmation dit lesquels). Une fiche
+   enregistrée avant que les guirlandes y entrent n'en a pas : le spectacle garde alors les
+   siennes ;
+4. chaque mémoire est **réécrite** sur la nouvelle accroche : les canaux de l'ancienne partent,
+   ceux de la nouvelle prennent les niveaux réglés. Les canaux que le simulateur ne montre pas
+   (une machine à fumée réglée à la console) restent.
+
+Ce qui ne change pas : les mémoires (les pads qui les rappellent marchent toujours), leurs
+**intentions**, le décor, les personnages et le cadrage.
+
+**En arrivant**, ouvre **Comparer…** dans la fiche d'une mémoire : la mémoire dans la nouvelle
+salle d'un côté, son image de référence (la salle d'avant) de l'autre. Refais-la jusqu'à
+retrouver l'intention.
+
+Piège : un niveau ne suit que **par le nom** du projecteur. Une salle qui appelle « Face 1 » ce
+qu'une autre appelle « Face jardin » rallume tout à zéro. Renomme avant de poser si tu veux
+garder les niveaux.
+
+Les fiches de salle ne partent **pas** avec l'export d'un projet : elles restent sur la machine.
+Le spectacle exporté emporte, lui, sa copie (plateau et accroche) et ses images de référence.
+**Annuler** juste après avoir posé une salle remet l'ancienne accroche, mais ses projecteurs
+retirés restent hors patch : pour revenir en arrière, pose plutôt l'autre salle.
+
+#### Exporter…
+
+**Exporter…** ouvre un assistant en trois étapes :
+
+1. **Quoi** : *Dossier PDF* (une page par mémoire), *Images* (une image par mémoire), *Le
+   spectacle* (le fichier `.json`, à rouvrir ailleurs) ou *Niveaux DMX* ;
+2. **Quelles mémoires** : toutes sont cochées, sauf les variantes en brouillon. Le spectacle
+   saute cette étape ;
+3. **Cadrage** : *Salle*, *Côté jardin*, *Plongée* ou *Cadrage actuel* (la Vue 3D telle que tu
+   l'as tournée), avec un aperçu. Le spectacle et les niveaux DMX sautent cette étape.
+
+Puis **Exporter**. Le spectacle et les niveaux DMX se téléchargent tout de suite. Les images et
+le PDF se calculent — compte quelques secondes par mémoire —, puis **Télécharger** ; les
+planches s'affichent dessous. Chaque planche fait 1920 × 1080, avec sous l'image le nom de la
+mémoire, son intention et la mention « Image d’intention ». Chaque image ou PDF est aussi gardé
+dans le projet, sous la version d'où il vient.
+
+Le cadrage choisi devient **celui du spectacle** : l'assistant le propose d'abord la fois
+suivante, les images de référence et la page Direct le suivent.
+
+Les **niveaux DMX** sont rangés par adresse, guirlandes comprises : c'est pour une autre console.
+
+#### Versions
+
+**Versions**, dans la barre, ouvre la liste des versions du spectacle.
+
+| Geste | Effet |
+|---|---|
+| **Garder cette version** | une copie datée du spectacle, avec un nom si tu veux (« Lecture mardi ») |
+| **Renommer** | change ce nom après coup (Entrée pour valider, Échap pour renoncer) ; les images de la version restent avec elle et s'ouvrent depuis sa ligne |
+| **Revenir** | la remet en place ; l'état d'avant est gardé en version, tu ne perds rien |
+| **Importer un spectacle…**, en bas | remplace le spectacle par un fichier `.json`, y compris ceux du premier simulateur ; le spectacle d'avant est d'abord gardé en version (« avant import »), et **Annuler** le remet aussi |
+
+Un export crée une version tout seul, pour qu'on sache toujours d'où vient une image envoyée.
+Les versions et leurs images partent avec l'export du projet.
+
+#### La page Direct ↗ : l'image suit la console
+
+Le simulateur peut montrer, en direct, ce que padloom2 envoie aux projecteurs : un fondu joué
+sur un pad se voit à l'écran au même moment qu'en salle.
+
+1. Dans *Déclarer → Périphériques*, ajoute `127.0.0.1` à l'hôte de ton univers Art-Net, après
+   l'adresse du vrai boîtier : `10.0.0.5, 127.0.0.1`. Sans boîtier, `127.0.0.1` seul suffit.
+2. Dans le simulateur, touche **Direct ↗** : la page Direct s'ouvre dans un nouvel onglet.
+   Elle a sa propre adresse, `/p/simu/direct` : tu peux la garder ouverte sur un autre écran,
+   devant le metteur en scène.
+
+La page Direct montre le plateau en Vue 3D, au cadrage du spectacle (celui choisi dans
+*Exporter…*), sur tout l'écran. Elle n'est jamais vide :
+
+- à l'ouverture, elle montre le dernier état reçu de la console, sinon la mémoire choisie dans
+  le simulateur ;
+- dès qu'un niveau arrive, l'image le suit, sans rien toucher ;
+- quand plus rien n'arrive, l'image garde le dernier état ;
+- si padloom2 redémarre, la page se reconnecte toute seule.
+
+Les lumières viennent toujours de la console. **Qui est sur scène et où** vient de la mémoire
+choisie : celle du simulateur à l'ouverture, puis celle que tu touches dans la **rangée des
+mémoires**, en bas de l'écran (les variantes en brouillon n'y sont pas). Elle s'estompe quand
+la souris n'est pas dessus. Choisir une mémoire dans le simulateur, sur le même ordinateur,
+change aussi la page Direct.
+
+L'image montre donc la mémoire choisie — ses personnages, son décor, son exposition — avec **les
+niveaux et les couleurs reçus** à la place des siens, pour chaque projecteur et chaque ampoule
+de guirlande au patch. Un projecteur *hors patch* garde ses niveaux, comme un projecteur dont
+l'univers ne reçoit rien (un boîtier USB, par exemple).
+
+À part la rangée des mémoires, un seul repère : le petit point en bas à gauche, à côté du nom
+du projet. **Vert** : des niveaux arrivent (padloom2 en renvoie chaque seconde, même quand rien
+ne bouge). **Gris** : rien n'arrive. Pour le plein écran du navigateur, **double-clique** sur
+l'image ou tape **F**.
+
+**Enregistrer ce qui joue** apparaît au bout de la rangée des mémoires du simulateur quand la
+console envoie des niveaux : il en fait une mémoire neuve, *Direct* suivi de l'heure, avec les
+personnages et le décor de la mémoire choisie.
+
+**Un pad qui change aussi la scène.** Pour qu'un pad change à la fois la lumière et qui est
+sur scène sur la page Direct, ajoute-lui un message au simulateur :
+
+1. Dans *Déclarer → Périphériques*, ajoute un périphérique **OSC** : hôte `127.0.0.1`, port
+   `9001`. Un seul suffit pour tous tes pads.
+2. Dans le flow du pad, après le bloc **Rappeler une mémoire**, ajoute un bloc **Sortie OSC**
+   vers ce périphérique, adresse `/simu/tableau`, argument le nom de la mémoire (`Nuit`).
+
+Quand tu touches le pad, la console joue la mémoire et la page Direct pose ses personnages et
+son décor. Le nom désigne la variante gardée ; un numéro marche aussi (`2` pour la deuxième
+mémoire, à compter de 1, chaque variante pour une).
+
+Le détail du format d'un spectacle est dans la fiche du pack.
+
+---
+
+## 12. Les séquences
+
+Pack `sequences`. *Déclarer → Séquences.*
+
+Une séquence place des blocs sur une **timeline** : « ce son, avec ces lumières qui montent à
+12 s, ce noir à 40 s », sans câbler des attentes à la main. Un pad la lance avec le bloc **Lancer
+séquence**.
+
+### Construire
+
+- **Créer** : « Créer » sur la page, puis l'éditeur s'ouvre. Chaque piste est une ligne ; **+
+  Piste** en ajoute.
+- **Ajouter un bloc** : choisis son type dans la liste, puis **double-clique** sur une piste à
+  l'instant voulu. C'est un vrai bloc de la bibliothèque, avec les mêmes réglages que sur un pad.
+- **Déplacer, allonger** : glisse le bloc pour changer son départ (par pas de 0,05 s), tire la
+  poignée de droite pour sa durée. Les mêmes valeurs se tapent dans le panneau. Un bloc de durée 0
+  est un repère instantané.
+- **Changer de piste** : glisse le bloc vers le haut ou le bas.
+- **Aimantation** : un bloc s'accroche au début ou à la fin des autres quand il en approche.
+  **Alt** maintenu la désactive.
+- **Après un autre bloc** : règle « Départ » sur *Après un autre bloc* et le bloc démarre à la fin
+  d'un autre, avec un décalage éventuel. Si tu déplaces ou allonges le premier, le second suit. Sa
+  bordure est en pointillés.
+- **Les fondus** : pour les blocs DMX, le rappel de mémoire et le volume, le fondu dure **par
+  défaut toute la durée du bloc** — un bloc de 4 s donne un fondu de 4 s. « Durée personnalisée »
+  permet autre chose.
+- **Lecture audio** : choisir un fichier règle la durée du bloc sur celle du son, et affiche sa
+  forme d'onde.
+
+### Jouer
+
+**▶** lance depuis le curseur (clique sur la règle pour le placer), **■** arrête tout ce que la
+séquence a lancé, **❚❚** fige et **▶ Reprendre** repart du même point. Coche **Boucle** pour
+relancer à la fin. Pendant la lecture, clique sur la règle pour sauter ailleurs.
+
+Pendant la lecture, la timeline défile toute seule pour garder la tête de lecture (le trait rouge)
+à l'écran : quand elle arrive au bord droit, la vue avance d'une page. Si tu fais défiler la
+timeline toi-même pendant la lecture, elle arrête de suivre et te laisse regarder ailleurs ; elle
+reprend au prochain **▶**, **▶ Reprendre** ou **● Enregistrer**.
+
+En pause, les sons sont figés **par groupe de lecture**, et un fondu en cours reprend avec le
+temps qu'il lui restait.
+
+> **Une séquence part de l'état courant.** Ses blocs ne changent que ce qu'ils touchent : si un
+> projecteur est déjà allumé quand tu la lances, il le reste jusqu'au premier bloc qui l'éteint.
+> Pour un départ toujours identique, mets un bloc de noir instantané à 0 s. **■** n'éteint rien
+> non plus — seul le Panic met le noir.
+
+### Enregistrer en jouant
+
+Tu peux jouer la lumière en suivant la musique et laisser la séquence noter tes gestes.
+
+1. Pose la musique (un bloc **Lecture audio**) et place le curseur sur la règle.
+2. Clique **● Enregistrer** : la lecture part du curseur, et « ● Enregistrement » clignote en haut.
+3. Touche tes pads — à la souris dans une vue, au contrôleur MIDI, en OSC. Chaque appui pose un
+   bloc **Déclencher un widget** à l'instant où il a eu lieu, sur une piste neuve *Enregistrement
+   1*. Le bloc porte le nom du pad.
+4. **■** arrête et garde ce qui a été posé.
+
+Pendant la prise, la timeline suit la tête de lecture comme pendant **▶** : tu vois chaque bloc se
+poser, même au bout d'une minute de musique.
+
+Ensuite, c'est une piste comme les autres : glisse les blocs pour les recaler, efface ceux de
+trop. **▶** rejoue tes appuis, donc la même lumière. **⌘Z** juste après retire toute la prise
+d'un coup.
+
+| | |
+|---|---|
+| Une deuxième prise | va sur une nouvelle piste, *Enregistrement 2* ; la première reste |
+| En pause | les appuis ne sont pas notés |
+| Un pad d'un autre projet | ignoré |
+| Une prise sans appui | ne crée pas de piste |
+| Un fader | s'enregistre aussi, en quelques blocs (voir ci-dessous) |
+| Un pad déclenché en OSC ou au MIDI | reste un appui, même si le message porte une valeur |
+| Les prises précédentes | jouent pendant la nouvelle (les faders bougent à l'écran), mais ne s'y notent pas une seconde fois |
+
+**Les faders.** Un fader bougé pendant la prise, à l'écran, au MIDI ou en OSC, pose lui aussi des
+blocs **Déclencher un widget**, chacun avec la valeur du fader à cet instant (« Face J — 42 % »).
+Un fader envoie des dizaines de valeurs par seconde ; la prise n'en garde que quelques-unes :
+
+| Un bloc est posé… | |
+|---|---|
+| au départ du geste | la première valeur reçue — sauf si le fader y était déjà au bloc d'avant |
+| tous les dixièmes de course | dès que le fader s'est éloigné de 10 % du dernier bloc ; le bloc est daté du moment où tu passais à mi-chemin |
+| à chaque changement de sens | la valeur où tu as fait demi-tour |
+| à l'arrêt | la dernière valeur, quand le fader ne bouge plus depuis un quart de seconde |
+
+Monter un fader de 0 à 100 % en 2 secondes pose une douzaine de blocs. Au **▶**, chaque bloc remet
+le fader à sa valeur d'un coup, et le fader bouge à l'écran avec lui. La lumière suit le mouvement
+par petits paliers : chaque palier arrive un peu en avance sur ton geste, puis un peu en retard,
+jamais à plus d'environ 5 % de ce que tu avais joué. Elle finit exactement au même niveau.
+
+> Les blocs posés pendant la prise ne se déclenchent pas pendant cette même prise : la séquence
+> joue la version qu'elle avait au moment où tu as cliqué **●**. Ils jouent dès le prochain **▶**.
+
+### De la répétition au spectacle
+
+Le parcours complet, pour un spectacle en trois morceaux dont tu joues la lumière à la main.
+
+**1. Une séquence par morceau.** *Déclarer → Séquences*, « Créer » : *Acte 1*, *Acte 2*,
+*Acte 3*. Une séquence se lance en entier, toutes pistes comprises : un morceau par séquence,
+c'est ce qui permet de lancer chacun seul le soir venu.
+
+**2. La musique.** Dans chaque séquence, un bloc **Lecture audio** à 0 s, avec le fichier du
+morceau.
+
+**3. Les pads que tu vas jouer.** Une vue de jeu (par exemple *Pads*) avec un pad par état
+lumineux : *Entrée public*, *La place en fête*, *Noir final*… Chaque pad rappelle une mémoire,
+avec le fondu qui lui va. C'est la lumière que tu veux ; la séquence ne notera que **quand** tu
+l'appelles.
+
+**4. La prise.** Ouvre la séquence, curseur à 0, **● Enregistrer**, et joue les pads sur la
+musique, comme en répétition. **■** à la fin. Recommence autant que tu veux : chaque prise a sa
+piste.
+
+**5. Le recalage.** Glisse les blocs qui sont partis trop tôt ou trop tard, efface ceux de trop.
+Pour comparer deux prises, rends l'une muette (**M** sur sa piste) et écoute l'autre avec **▶**.
+Garde la meilleure, supprime les autres.
+
+**6. La vue de spectacle.** Une vue à part (par exemple *Spectacle*) avec :
+
+| Widget | Ses blocs |
+|---|---|
+| un **Pad de séquence** par acte, réglé sur la séquence de l'acte | **Arrêter toutes les séquences**, puis **Lancer séquence** pour la même séquence |
+| un pad *Stop* | **Arrêter toutes les séquences** |
+| un **Moniteur de séquence** | rien : laisse « Séquence » vide, il montre celle qui joue |
+
+Fais le premier pad d'acte, puis copie-le (**⌘C**, **⌘V**, cf. *Copier et coller un widget*) : il ne
+reste qu'à changer son libellé, et sa séquence à deux endroits — le réglage « Séquence » du pad
+et le bloc **Lancer séquence**.
+
+Le pad de l'acte qui joue s'allume (vert par défaut, « Couleur en lecture » pour changer) et une
+barre en bas montre où en est l'acte. Il redevient normal tout seul à la fin de la séquence, au
+*Stop*, au **Panic**, ou quand un autre acte démarre. Si tu recharges le Player pendant un acte,
+le pad se rallume aussitôt. Seul l'écran s'allume : le bouton du contrôleur
+physique, lui, ne suit pas.
+
+**7. Le soir du spectacle.** Ouvre la vue *Spectacle* dans le Player. Un appui sur *Acte 1*
+lance la musique et rejoue tes appuis aux instants enregistrés ; le moniteur montre la tête de
+lecture qui avance sur la prise. Entre deux actes, rien ne bouge : la lumière reste celle du
+dernier appui jusqu'au pad suivant.
+
+| | |
+|---|---|
+| Lancer un acte n'arrête pas les autres | d'où le **Arrêter toutes les séquences** en tête de chaque pad d'acte. Sans lui, l'acte précédent continue de rejouer ses appuis par-dessus le nouveau |
+| La vue de jeu n'a pas besoin d'être ouverte | la séquence rejoue les pads eux-mêmes, où qu'ils soient |
+| Tu modifies un pad de jeu après la prise | la séquence rejoue le pad tel qu'il est **maintenant** : changer sa mémoire change la lumière de toutes les prises qui l'appellent |
+| Tu supprimes un pad de jeu | ses appuis enregistrés ne font plus rien ; le reste de la séquence joue normalement |
+| Un acte de plus | une séquence, et une copie d'un pad d'acte dont tu changes la séquence (réglage du pad et bloc). Rien à retoucher ailleurs |
+| Le pad d'acte ne s'allume pas | son réglage « Séquence » n'est pas la séquence que lance son bloc |
+
+### Raccourcis
+
+| | |
+|---|---|
+| **Espace** | lire / pause / reprendre |
+| **Échap** | arrêter |
+| **Suppr** | effacer la sélection |
+| **⌘A** | tout sélectionner |
+| **⌘Z** / **⇧⌘Z** | annuler / rétablir |
+| **⌘C**, **⌘V**, **⌘D** | copier, coller à la tête de lecture, dupliquer juste après |
+| **Maj/⌘ + clic** | ajouter ou retirer un bloc de la sélection |
+| **M** sur une piste | la rendre muette |
+
+Glisser sur le fond d'une piste trace un lasso. Glisser un bloc sélectionné déplace tout le
+groupe. Le panneau de droite reste vide tant que plusieurs blocs sont sélectionnés.
+
+Les modifications s'enregistrent toutes seules. Une séquence **déjà en cours** garde l'ancienne
+version jusqu'au prochain lancement, et le Panic arrête toutes les séquences.
+
+---
+
+## 13. Les macros
+
+*Construire → Macros.* Une macro est un script gardé sous un nom, qu'on relance d'un clic.
+
+Elle sert à **poser des vues et des widgets à ta place**. Quand une vue reproduit la disposition
+d'un contrôleur — 64 pads, 9 faders, chacun avec ce qu'il déclenche et son bouton physique —,
+l'écrire prend dix minutes contre une soirée de clics. Et surtout, tu peux la relancer après avoir
+changé d'avis sur une couleur.
+
+**+ Ajouter** ouvre l'éditeur avec un exemple qui marche. Tu donnes un nom, tu écris le code, et
+**▶ Exécuter** l'enregistre puis la lance. Le résultat s'affiche en dessous : ce que le script a
+affiché, ou l'erreur **avec son numéro de ligne**.
+
+Trois choses à savoir :
+
+- **Une macro qui échoue s'arrête en chemin, et ce qu'elle a déjà posé reste.** Corrige et
+  relance, plutôt que de nettoyer à la main.
+- **Une macro peut écraser une vue existante du même nom**, avec tout ce que tu avais réglé
+  dessus. C'est ce qui la rend rejouable ; c'est aussi ce qui fait perdre les retouches manuelles.
+- **Une vue déjà ouverte se met à jour toute seule.** Un Player reprend la nouvelle disposition ;
+  si tu étais en train de l'éditer, l'éditeur te propose un bouton « Recharger » au lieu d'écraser
+  ton travail.
+
+Les verbes disponibles sont ceux de `pl`, et l'autocomplétion les propose. La référence complète,
+avec des exemples, est dans [pl.md](pl.md).
+
+---
+
+## 14. Quand ça ne marche pas
+
+| Ce que tu observes | À regarder en premier |
+|---|---|
+| un bouton ne fait rien | ouvre sa page de blocs, clic droit → **Déclencher** : si ça marche là, le problème est le déclencheur, pas le flow |
+| un bouton physique ne répond pas | la liaison est propre à la vue : vérifie que c'est bien **cette** vue qui est ouverte dans le Player |
+| rien ne sort côté lumière ou son | le périphérique est-il le bon dans le bloc ? Le général (grand master) n'est-il pas à zéro ? |
+| un pad s'allume tout seul, ou au mauvais endroit | deux onglets Player ouverts sur la même vue — n'en garde qu'un |
+| une couleur n'apparaît pas sur le contrôleur | elle est probablement trop sombre : sous un quart de luminosité, la LED s'éteint |
+| un changement visuel n'apparaît pas après une mise à jour | le Player affiche une version compilée : il faut reconstruire le frontend et relancer le service |
+| une brique décrite ici n'existe pas chez toi | son pack n'est pas installé, ou il est masqué pour ce projet (page *Projets* → **Packs**) |
+| une séquence ne repart pas au même état | elle part de l'état courant : mets un bloc de remise à zéro à 0 s |
+
+Ce qui **ne survit pas** au redémarrage du serveur : les compteurs de GO, les états
+allumé/éteint, le mode aveugle, les niveaux de submaster, les effets en cours. Ce qui survit :
+tout ce qui est enregistré — les vues, les blocs, les mémoires, les projecteurs.
+
+---
+
+## 15. Recettes
+
+Des montages courants. Ceux qui parlent de lumière ou de son supposent le pack installé.
+
+**Un pad qui enchaîne les cues.** Un bloc **Étape suivante (GO)** (liste « go », 4 étapes) ;
+branche la sortie `1` sur un « Rappeler une mémoire », la `2` sur la suivante, etc. Chaque appui
+avance. Un second pad avec **Remettre à zéro une liste d'étapes** (même nom de liste) remet le
+compteur à 1.
+
+**Un pad qui bascule allumé/éteint.** Un bloc **Basculer état**, puis un **Couleur du widget** sur
+chacune de ses deux sorties.
+
+**Un fader de mémoire.** Sur un fader, un bloc **Submaster (niveau d'une scène)** réglé sur la
+mémoire voulue, niveau = « Fader ». Un fader par mémoire ; ils se mélangent.
+
+**Une respiration ou un chenillard.** Un pad avec **Effet sur des projecteurs**, un second pad
+avec **Arrêter l'effet** portant le même nom.
+
+**Préparer un état sans l'envoyer.** Un pad **Entrer en mode aveugle**, tu règles tes faders ou tu
+rappelles une mémoire, tu **enregistres**, puis un pad **Aveugle : appliquer et sortir** ou
+**Aveugle : annuler et sortir**.
+
+**Repérer un projecteur.** Sélectionne-le, puis un pad **Highlight — Allumer** ; un second pad
+**Rendre la lumière d'avant**.
+
+**Voir quels projecteurs sont sélectionnés.** Derrière chaque pad de sélection, un bloc **Éclairer
+les pads de sélection** : les sélectionnés restent vifs, les autres passent en veilleuse.
+
+**Suivre une séquence dans le Player.** Pose un widget **Moniteur de séquence** dans la vue.
+
+**Tout couper.** Un pad **Panic** bien en vue, à portée de main.
