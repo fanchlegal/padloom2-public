@@ -77,12 +77,14 @@ def remap_config(
         if table == "files":
             out[key] = maps["files"].get(values[0], values[0])
             continue
+        # Pas de table du tout : l'archive ne contient aucun objet de cette sorte (BUG-094).
+        known = maps.get(table, {})
         mapped = []
         for value in values:
-            if value in maps[table]:
-                mapped.append(maps[table][value])
+            if value in known:
+                mapped.append(known[value])
             else:
-                warn(f"Bloc « {block_type} » : référence {table[:-1]} {value} absente de l'archive, champ vidé")
+                warn(f"Bloc « {block_type} » : référence {table} {value} absente de l'archive, champ vidé")
         out[key] = mapped if multi else (mapped[0] if mapped else None)
     return out
 
@@ -111,7 +113,7 @@ def remap_ids_deep(node, maps: dict[str, dict], warn: Callable[[str], None] | No
     out = {}
     for key, value in node.items():
         kind = DEEP_ID_FIELDS.get(key)
-        table = maps.get(kind) if kind else None
+        table = maps.get(kind, {}) if kind else None
         if table is None:
             out[key] = remap_ids_deep(value, maps, warn)
         elif isinstance(value, list):

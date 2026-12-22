@@ -30,11 +30,15 @@
 			.split(',')
 			.map((p) => p.trim())
 			.filter(Boolean);
-		onStyle({ ...widget.style, pages: next });
+		save({ pages: next });
 	}
 
-	const saveItems = (next: ItemDraft[]) => onStyle({ ...widget.style, items: next });
-	const saveColumns = (next: ColumnDraft[]) => onStyle({ ...widget.style, columns: next });
+	// `snapshot` : l'éditeur de vue clone ce style, et les lignes non touchées sont des proxies
+	// Svelte que `structuredClone` refuse (BUG-091).
+	const save = (patch: Record<string, unknown>) =>
+		onStyle($state.snapshot({ ...widget.style, ...patch }) as Record<string, unknown>);
+	const saveItems = (next: ItemDraft[]) => save({ items: next });
+	const saveColumns = (next: ColumnDraft[]) => save({ columns: next });
 
 	function addItem() {
 		saveItems([...items, { id: `item-${Date.now()}`, text: '' }]);

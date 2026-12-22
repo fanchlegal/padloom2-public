@@ -32,10 +32,11 @@ dans [pl.md](pl.md) — elle commence elle aussi par les notions, tu peux la lir
 9. [Le Player](#9-le-player)
 10. [Le son](#10-le-son)
 11. [La lumière](#11-la-lumière)
-12. [Les séquences](#12-les-séquences)
-13. [Les macros](#13-les-macros)
-14. [Quand ça ne marche pas](#14-quand-ça-ne-marche-pas)
-15. [Recettes](#15-recettes)
+12. [L'écran de projection](#12-lécran-de-projection)
+13. [Les séquences](#13-les-séquences)
+14. [Les macros](#14-les-macros)
+15. [Quand ça ne marche pas](#15-quand-ça-ne-marche-pas)
+16. [Recettes](#16-recettes)
 
 ---
 
@@ -118,8 +119,8 @@ existent.
 ### Un pack
 
 Un ensemble qui apporte une famille de choses : `dmx` apporte les projecteurs, les mémoires et les
-blocs de lumière ; `audio` la lecture de son ; `midi` les contrôleurs ; `osc` le dialogue avec
-d'autres logiciels ; `scheduler` les horaires ; `sequences` les
+blocs de lumière ; `audio` la lecture de son ; `projection` les images, les vidéos, la caméra et les surtitres sur un vidéoprojecteur ; `midi` les contrôleurs ; `osc` le dialogue avec
+d'autres logiciels ; `scheduler` les horaires ; `sauvegarde` les copies de sécurité ; `sequences` les
 timelines ; `simu` le simulateur lumière en 3D. Le pack `base` est là dans toute installation.
 
 Ce qu'il faut en retenir : **la liste des blocs, des widgets et des types d'objets dépend des
@@ -138,7 +139,7 @@ Deux menus et deux entrées :
 | | |
 |---|---|
 | **Construire** | Vues · Modèles de vue · Bibliothèque de blocs · Macros, puis ce que les packs y ajoutent — Simulateur |
-| **Déclarer** | Périphériques, puis ce que les packs ajoutent — Projecteurs, Modèles de projecteur, Mémoires, Objets connectés, Salles, Séquences, Sortie audio |
+| **Déclarer** | Périphériques, puis ce que les packs ajoutent — Projecteurs, Modèles de projecteur, Mémoires, Objets connectés, Projection, Salles, Séquences, Sortie audio, Surtitres |
 | **Projets** | changer de projet, exporter, importer |
 | **Aide** | ce guide, et la référence pour écrire du code |
 
@@ -151,7 +152,7 @@ que des choses qu'on décrit une fois et qu'on réutilise ensuite.
 
 ### Installer padloom2
 
-Télécharge le fichier de ton système sur https://padloom2.to-doo.fr/#installer et ouvre-le :
+Télécharge le fichier de ton système sur https://padloom.fr/#installer et ouvre-le :
 
 | Système | Fichier | Ce qu'il faut faire |
 |---|---|---|
@@ -233,7 +234,8 @@ projet actif ; tout ce que tu crées lui est rattaché. Changer de projet ne rec
 Préparer chez soi, jouer ailleurs. Le bouton **Exporter** télécharge un fichier
 `.padloom2.zip` contenant tout le projet — vues, widgets et blocs, périphériques, objets déclarés
 par les packs, le spectacle du simulateur lumière avec ses versions et ses images — **et les
-fichiers** qu'ils utilisent, les sons par exemple.
+fichiers** qu'ils utilisent : les sons, les images et les vidéos projetées. Avec de grosses vidéos, lis
+d'abord [la limite à l'import](#emporter-un-projet-qui-a-des-vidéos).
 
 Sur l'autre machine, **Importer un projet** crée un **nouveau** projet. Jamais d'écrasement : si
 le nom existe déjà, le nouveau devient « … (import) ».
@@ -245,8 +247,10 @@ Après l'import, une liste **À vérifier** signale ce qui dépend de la machine
   plus proche est présélectionné) : choisis-en un et clique **Remplacer**. Tu peux aussi le faire
   plus tard dans *Périphériques*. Les liens vers les vues et les objets restent intacts, et le
   contrôleur se met à l'écoute tout de suite, sans redémarrage.
-- **Fichiers** — copiés dans la bibliothèque du pack concerné. Un son déjà présent et identique
-  est réutilisé ; s'il existe avec un contenu différent, le nouveau est importé sous un autre nom.
+- **Fichiers** — les sons, les images et les vidéos que les blocs utilisent, copiés dans la bibliothèque de
+  cette machine. Un fichier déjà présent et identique est réutilisé ; s'il existe avec un contenu
+  différent, le nouveau est importé sous un autre nom. Le bilan de l'import compte les images avec
+  les sons.
 - **Blocs perso** — les blocs que tu as écrits toi-même et que le projet utilise voyagent dans
   l'archive (avec la commande `padloom2` : ceux enregistrés dans le dossier de données, y compris
   tes copies personnalisées de blocs de pack). Ce sont des fichiers **Python exécutés par le serveur** : l'import ne les installe
@@ -255,11 +259,62 @@ Après l'import, une liste **À vérifier** signale ce qui dépend de la machine
   version **différente**, la tienne est gardée et l'import te le signale.
 - **Scripts** qui désignent un widget par son numéro — les numéros changent à l'import, à
   vérifier.
+- **Réglages vidés** — un pad qui visait un objet supprimé avant l'export (une mémoire, un projecteur)
+  arrive avec ce champ vide : choisis-en un autre, ou retire le bloc.
 
 Ne voyagent pas : les **bibliothèques globales** (modèles de vue, modèles de projecteur), qui ne
 sont rattachées à aucun projet, et les fichiers désignés par un chemin complet. Le mode aveugle,
 les niveaux de submaster et les effets en cours ne sont pas des données de projet — ils ne vivent
 que le temps que le serveur tourne.
+
+### Les sauvegardes automatiques
+
+Pack `sauvegarde`. Tout ce que tu construis est rangé dans un seul fichier, **la base**
+(`padloom2.db`). padloom2 en fait une copie à chaque démarrage, puis une par jour tant qu'il
+tourne, et garde les dix dernières. Si rien n'a changé depuis la dernière copie, il n'en fait pas de
+nouvelle.
+
+Les copies sont dans le dossier `sauvegardes`, dans le dossier de données :
+
+| Système | Dossier de données |
+|---|---|
+| Mac | `~/Library/Application Support/padloom2` (dans le Finder : menu *Aller → Aller au dossier…*, et colle ce chemin) |
+| Windows | `%APPDATA%\padloom2` (à coller dans la barre d'adresse de l'Explorateur) |
+| Linux | `~/.local/share/padloom2` |
+
+Leur nom donne la date et l'heure : `padloom2-2026-12-21-183000.db` date du 21 décembre 2026 à
+18 h 30. Pour en garder une pour de bon, renomme-la (`padloom2-avant-tournee.db`) : padloom2
+n'efface que celles qui portent encore leur nom d'origine.
+
+**Ce qu'elles ne couvrent pas :**
+
+- **les sons, les images et les vidéos importés** (dossier `audio`) et **les blocs que tu as écrits** (dossier `blocks`), qui
+  sont des fichiers à part ;
+- **une panne ou un vol de l'ordinateur** : les copies sont sur le même disque que la base. Avant
+  une date importante, exporte aussi le projet et range le fichier ailleurs, sur une clé USB par
+  exemple.
+
+### Revenir à une sauvegarde
+
+Une sauvegarde contient **tous les projets** : y revenir les ramène tous à la date de la copie, et
+ce qui a été fait depuis n'y est plus. Pour une seule vue, regarde d'abord ses
+[versions](#les-versions).
+
+1. **Arrête padloom2** : icône de la barre des menus → *Quitter* (ou Ctrl+C dans le terminal si
+   c'est de là que tu l'as lancé). Ne remplace jamais la base pendant qu'il tourne.
+2. Ouvre le dossier de données (tableau ci-dessus).
+3. **Renomme** `padloom2.db` en `padloom2-avant-retour.db`. Ne le supprime pas : c'est lui que tu
+   remettras si tu t'es trompé de copie. S'il y a aussi un fichier `padloom2.db-journal`, renomme-le
+   en `padloom2-avant-retour.db-journal`.
+4. Dans `sauvegardes`, **copie** (sans la déplacer) celle que tu veux, colle-la dans le dossier de
+   données et renomme cette copie `padloom2.db`.
+5. **Relance padloom2** et vérifie tes projets. Une copie faite par une version plus ancienne de
+   padloom2 est mise à niveau toute seule ; l'inverse ne marche pas, une copie faite par une version
+   plus récente ne s'ouvre pas dans une ancienne.
+
+Pour **récupérer un seul projet** sans perdre le reste : reviens à la sauvegarde, exporte ce projet,
+arrête padloom2, remets `padloom2-avant-retour.db` à sa place sous le nom `padloom2.db`, relance et
+importe le projet.
 
 ---
 
@@ -350,6 +405,9 @@ Rangée **par pack**, avec une recherche. Ce qui est livré :
 | Horloge | affiche l'heure, et déclenche son flow à une heure précise |
 | Minuteur | compte à rebours ou chronomètre, déclenche à zéro |
 | Liste à cocher | une liste de cases à cocher |
+| Conduite | la liste des passages du spectacle, qui suit tes pads : passage en cours, passages joués, et la note qui dit quand lancer la suite |
+| Conduite avec GO | la même liste, avec un gros bouton **GO** qui lance le pad du passage suivant |
+| Clavier | lance les pads de la vue avec les touches de l'ordinateur ou une télécommande de présentation |
 | Panneau | un cadre décoratif, sans interaction — pour séparer des zones |
 | Page web | intègre une page dans la vue |
 
@@ -364,10 +422,137 @@ Rangée **par pack**, avec une recherche. Ce qui est livré :
 | Vumètre | `audio` | le niveau sonore d'un groupe de lecture, en direct |
 | Spectre | `audio` | le niveau par bandes de fréquences, en direct — de 1 à 30 colonnes, au choix |
 | Case de spectre | `audio` | une case d'un spectre en barres : s'allume quand sa colonne atteint son palier — à l'écran **et** sur le contrôleur |
+| Écran du public | `projection` | ce qui est projeté, et ce qui ne va pas : aucun écran ouvert, son coupé, fichier illisible, caméra absente — relu toutes les 2 secondes |
+| Surtitres | `projection` | le surtitre que le public lit, celui que donnera le prochain appui, et la place dans la liste |
 | Moniteur de séquence | `sequences` | les pistes, les blocs et la tête de lecture d'une séquence qui tourne |
 | Pad de séquence | `sequences` | un pad qui s'allume tant que **sa** séquence joue (orange en pause), avec une barre de progression en bas ; ses blocs font ce que tu veux, comme un pad |
 
 Le Minuteur et la Liste à cocher ne gardent pas leur état : recharger la page les remet à zéro.
+
+### Suivre le spectacle avec une conduite
+
+Un spectacle de danse, un concert : un pad par musique, que tu lances à tour de rôle. Le widget
+**Conduite** affiche la liste des passages et se coche tout seul quand tu touches tes pads. Il ne
+lance rien lui-même.
+
+**Préparer la liste**
+
+1. Pose une **Conduite** dans **la même vue que tes pads** et sélectionne-la.
+2. Dans le panneau de droite, **Modifier les passages**, puis **Reprendre les pads de la vue** :
+   une ligne par pad, de haut en bas et de gauche à droite.
+3. Remets les lignes dans l'ordre du spectacle avec **↑** et **↓**, retire celles de trop avec **×**.
+4. Sur chaque ligne, écris si tu veux **quand lancer la suite** : « Attendre la fin des
+   applaudissements ».
+
+Sans titre, une ligne porte le libellé de son pad. **+ Ajouter une ligne** sert à ce qui n'a pas de
+pad, comme un entracte.
+
+**Pendant le spectacle**
+
+| Ce que tu fais | Ce que montre la conduite |
+|---|---|
+| tu touches un pad, à l'écran ou sur le contrôleur | son passage est **en cours**, le précédent est coché, et la note du passage en cours s'affiche en grand |
+| tu reviens à un passage d'avant | il redevient en cours ; ce qui a été joué reste coché |
+| tu sautes un passage | sa ligne reste décochée : l'oubli se voit |
+| tu retouches le pad en cours (pause, reprise) | rien ne change |
+| tu touches un pad absent de la liste | rien ne change |
+| tu coches ou décoches une ligne à la main | seule la liste change, aucun son ni lumière ne part |
+| **Repartir du début** | tout est décoché |
+
+Un même pad peut servir à deux passages, pour une reprise : la conduite prend le prochain de la
+liste.
+
+- La conduite ne suit que lorsqu'elle est affichée : un pad touché pendant qu'une autre vue est à
+  l'écran n'est pas noté.
+- Où tu en es est gardé si tu recharges la page, mais sur cet écran seulement. Sur une tablette
+  ouverte en cours de spectacle, la liste part de zéro.
+
+**Garder une feuille de secours**
+
+Si l'écran s'éteint, la suite du spectacle reste sur le papier. Dans l'éditeur de vue, sélectionne la
+conduite, puis **Modifier les passages → Imprimer**. La fenêtre d'impression de ton navigateur
+s'ouvre : choisis l'imprimante, ou « Enregistrer au format PDF » pour garder un fichier.
+
+La feuille est en noir sur blanc : numéro, titre, pad, et quand lancer la suite. Une longue liste
+prend plusieurs pages ; le nom de la conduite, la vue, le projet et la date sont repris en haut de
+chacune.
+
+- Le numéro après le nom du pad (« #12 ») est celui de l'éditeur de vue.
+- « Pad #12 introuvable » : ce pad a été supprimé de la vue depuis. Choisis-en un autre avant
+  d'imprimer.
+- La feuille montre la liste au moment où tu l'imprimes. Si tu changes l'ordre, réimprime-la.
+- Il n'y a pas de bouton **Imprimer** dans le Player : la fenêtre d'impression y bloquerait tes pads.
+
+### Dérouler le spectacle avec un bouton GO
+
+Quand tout se joue toujours dans le même ordre, un seul bouton peut suffire : à chaque appui, le
+passage suivant part. Tes yeux restent sur la scène, tu n'as plus de pad à chercher. C'est le rôle du
+widget **Conduite avec GO**.
+
+La liste se prépare comme celle de la **Conduite** (voir plus haut) : pose le widget dans **la même vue
+que tes pads**, puis **Modifier les passages**. Chaque passage reste un pad ; GO le lance comme si tu
+le touchais.
+
+Le bouton affiche le nom du passage qu'il va lancer, et sa ligne porte la mention **suivant**.
+
+| Ce que tu fais | Ce qui se passe |
+|---|---|
+| tu appuies sur **GO** | le pad du passage suivant part, le passage d'avant est coché |
+| tu touches un pad toi-même, à l'écran ou sur le contrôleur | il part, la liste se place dessus, et GO repart de là |
+| tu appuies deux fois en moins d'une demi-seconde | le second appui est ignoré |
+| une ligne n'a pas de pad (« Entracte ») | GO passe au passage d'après et la coche |
+| une ligne indique **pad introuvable** | son pad a été supprimé : GO la saute, elle reste décochée |
+| le serveur ne répond pas | un message rouge le dit, la liste ne bouge pas, et GO relancera le même passage |
+| le dernier passage est lancé | GO se grise : **Fin de la liste** |
+| tu touches **Repartir du début**, en haut | tout est décoché, rien ne part |
+
+- **Tu peux mélanger les deux.** GO pour ce qui est prévu, les pads pour l'imprévu : une page sautée,
+  un son à relancer.
+- **Deux passages de suite sur le même pad** : GO le lance deux fois. Si ce pad met sa musique en pause
+  au second appui, c'est ce qui arrivera.
+- **GO se touche à l'écran.** Il ne se lance pas depuis un bouton de contrôleur, ni avec le widget
+  **Clavier**. Tes pads, eux, restent utilisables partout.
+- Comme pour la Conduite, chaque écran retient où il en est, et ne suit les pads que lorsqu'il affiche
+  la vue.
+
+### Jouer les pads au clavier
+
+Sans contrôleur MIDI, le clavier de l'ordinateur suffit pour lancer tes pads. Une télécommande de
+présentation (le petit boîtier à deux boutons des conférenciers) marche aussi : l'ordinateur la prend
+pour un clavier.
+
+1. Pose un **Clavier** dans **la même vue que tes pads** et sélectionne-le.
+2. Dans le panneau de droite, **Modifier les touches**, puis **+ Ajouter une touche** : appuie sur la
+   touche, ou sur le bouton de la télécommande. **Échap** annule.
+3. Choisis à côté le pad qu'elle lance.
+
+Clique sur le nom d'une touche pour la remplacer. Une touche ne sert qu'une fois dans la liste ; un
+même pad peut en avoir plusieurs.
+
+**Une touche fait comme un clic de souris sur le pad** : elle le lance une fois, à l'appui.
+
+| Ce que tu fais | Ce qui se passe |
+|---|---|
+| tu gardes la touche enfoncée | le pad part une seule fois |
+| tu relâches la touche | rien, comme quand tu relâches la souris |
+| tu écris dans un champ de texte de la vue | tu écris, aucun pad ne part |
+| tu appuies avec **Ctrl**, **Cmd** ou **Alt** | c'est un raccourci du navigateur, aucun pad ne part |
+| tu appuies sur **Espace**, une flèche ou **Page suivante** | si la touche est dans la liste, son pad part et la page ne défile pas |
+
+- **La fenêtre du Player doit être active.** Si tu passes à un autre logiciel, les touches vont à cet
+  autre logiciel. Pareil quand tu cliques dans une **Page web** posée dans la vue. Le widget l'écrit
+  alors en rouge : clique dans la vue, à côté de la page web, et ça repart.
+- **Les touches changent avec la vue.** Seul le Clavier de la vue affichée répond. Pour garder les
+  mêmes touches partout, pose un Clavier dans chaque vue. Dans l'éditeur de vue, rien ne part.
+- **Un flash qui dure tant qu'on appuie ne se joue pas au clavier.** Un pad réglé pour s'allumer à
+  l'appui et s'éteindre au relâchement d'un bouton de contrôleur (Condition `v > 0`) prend la touche,
+  comme le clic, pour un relâchement : il s'éteint, ou reste éteint.
+- **Échap**, **Tab**, **Maj**, **Ctrl**, **Alt** et **Cmd** ne peuvent pas être choisies.
+- Une touche absente de la liste garde son effet habituel : après un clic sur un pad, **Espace** le
+  relance.
+
+Avant le spectacle, essaie chaque bouton de la télécommande : selon les modèles, ils envoient des
+flèches ou *Page suivante* et *Page précédente*.
 
 ### Prévisualiser un plateau
 
@@ -506,6 +691,7 @@ La palette est rangée **par pack**. Les blocs marqués d'un fondu prennent une 
 | Delay | des secondes d'attente — annulé par un Panic | `default` |
 | Étape suivante (GO) | le nom d'une liste (partagé entre plusieurs pads), le nombre d'étapes (8 maximum), ce qui se passe après la dernière | `1` à `8` |
 | Remettre à zéro une liste d'étapes | le nom de la liste à remettre à zéro | `default` |
+| Ignorer un double appui | une durée en secondes — le premier appui passe, ceux qui le suivent de trop près sont ignorés ; [quand s'en servir](#éviter-quun-double-appui-relance-tout) | `passed`, `ignored` |
 | Selon l'origine | — | `http`, `midi`, `osc`, `schedule`, `autre` |
 | Basculer état | une clé (nom libre) — un oui/non propre au widget | `on`, `off` |
 | Couleur du widget | une couleur — poussée à l'écran, oubliée au rechargement | `default` |
@@ -514,7 +700,7 @@ La palette est rangée **par pack**. Les blocs marqués d'un fondu prennent une 
 | Changer de vue | la vue à afficher | `success`, `error` |
 | Déclencher un widget | le widget visé, dans n'importe quelle vue du projet — son flow tourne comme si on l'avait touché ; **Valeur** (facultative, 0 à 1) : comme si on avait mis ce fader à cette valeur, et le fader bouge à l'écran | `default` |
 | Appel HTTP | la méthode et l'adresse | `success`, `error` |
-| Panic (tout couper) | — coupe les sons, les séquences, les effets, les sorties, et annule les attentes en cours | `default` |
+| Panic (tout couper) | — coupe les sons, les séquences, les effets, les sorties, l'écran de projection, et annule les attentes en cours | `default` |
 
 Les compteurs d'**Étape suivante** et les états de **Basculer état** repartent à zéro quand le
 serveur redémarre.
@@ -568,6 +754,21 @@ serveur redémarre.
 | Boucle : marquer fin | un groupe — ferme la boucle ouverte | `activated`, `ignored` |
 | Boucle : désactiver | un groupe | `default` |
 
+**Projection** — pack `projection`, voir [l'écran de projection](#12-lécran-de-projection)
+
+| Bloc | Réglages | Sorties |
+|---|---|---|
+| Projeter une image | une image importée, un **fondu** — elle remplace ce qui est à l'écran | `success`, `error` |
+| Projeter une vidéo | une vidéo importée, un **fondu** — jouée une fois, sa dernière image reste à l'écran | `success`, `error` |
+| Projeter une vidéo en boucle | les mêmes — elle recommence jusqu'à ce qu'un autre pad la remplace | `success`, `error` |
+| Projeter une vidéo, puis noir | les mêmes — jouée une fois, puis l'écran passe au noir avec le même fondu | `success`, `error` |
+| Projeter la caméra | un **fondu** — la caméra de l'ordinateur qui projette, sans son ; [à préparer avant](#projeter-la-caméra) | `default` |
+| Surtitre suivant | une **liste** — après le dernier, plus rien à l'écran | `success`, `error` |
+| Surtitre précédent | une **liste** — après *Effacer le surtitre*, remet celui qu'on vient d'effacer | `success`, `error` |
+| Aller au surtitre n° | une **liste**, un **numéro** — `0` : revenir au début sans rien montrer | `success`, `error` |
+| Effacer le surtitre | — la place est gardée | `default` |
+| Noir à l'écran | un **fondu** | `default` |
+
 **MIDI, OSC, séquences**
 
 | Bloc | Pack | Réglages | Sorties |
@@ -581,6 +782,32 @@ serveur redémarre.
 | Arrêter toutes les séquences | `sequences` | — | `default` |
 | Mettre en pause séquence | `sequences` | une séquence | `default`, `error` |
 | Reprendre séquence | `sequences` | une séquence | `default`, `error` |
+
+### Éviter qu'un double appui relance tout
+
+Un doigt nerveux appuie deux fois sur le pad de la musique : sans précaution, elle repart du début
+devant le public. Pose un bloc **Ignorer un double appui** juste après le Déclencheur, et branche la
+suite sur sa sortie `passed`.
+
+```
+Déclencheur ─▶ Ignorer un double appui (1 s) ─ passed ─▶ Lecture audio
+```
+
+- **La durée part de l'appui qui est passé.** À 1 seconde, tout ce qui arrive dans la seconde est
+  ignoré ; après, le pad répond de nouveau. Un appui ignoré ne prolonge pas l'attente. À 0, rien
+  n'est ignoré.
+- **Chaque pad compte ses propres appuis** : enchaîner vite deux pads différents marche toujours. Sur
+  un même pad, l'écran, le contrôleur et le clavier comptent ensemble.
+- **La sortie `ignored`** peut rester vide, ou servir à montrer que l'appui a été vu, avec un
+  *Couleur du widget* par exemple.
+- **Sur un flash** (allumé tant que le bouton du contrôleur est tenu), pose-le avant la Condition
+  `v > 0`. Quand un appui est passé, son relâchement passe aussi, même longtemps après : la lumière ne
+  reste pas allumée. Quand un appui est ignoré, son relâchement l'est aussi.
+- **Pas sur un fader, un knob ou un XY.** Chaque mouvement y compte comme un appui : presque tout
+  serait ignoré, et la lumière ou le volume resterait en route.
+
+Ce que fait un second appui **voulu**, plus tard, se règle avec le bloc audio : voir
+[Le son](#10-le-son).
 
 ### Piloter un widget depuis un bloc
 
@@ -720,13 +947,17 @@ Vue plein écran, sans navigation. Actionner un widget exécute son flow tout de
 
 Pour passer d'une vue à l'autre sur le même Player, utilise le bloc **Changer de vue**.
 
+Pour lancer les pads avec le clavier de l'ordinateur ou une télécommande de présentation, pose un
+widget **Clavier** dans la vue ([jouer les pads au clavier](#jouer-les-pads-au-clavier)).
+
 > ⚠️ **N'ouvre pas la même vue dans deux onglets en même temps**, ni deux vues liées au même
 > contrôleur physique. Quand un bouton physique est enfoncé, padloom2 ne peut pas deviner quel
 > onglet tu regardes, et le comportement devient imprévisible.
 
 Un bouton **Plein écran** discret, en haut à droite, apparaît au survol. Sur téléphone, la grille
 est mise à l'échelle pour occuper tout l'écran disponible, en portrait comme en paysage ; sur
-ordinateur l'affichage garde la taille que tu as réglée.
+ordinateur l'affichage garde la taille que tu as réglée. Si la vue est plus grande que la fenêtre,
+elle part du coin en haut à gauche et se parcourt en défilant.
 
 **Installer le Player comme une application** sur un téléphone (« Ajouter à l'écran d'accueil »)
 demande une connexion sécurisée, ce que l'adresse habituelle en `:8080` ne permet pas. padloom2
@@ -741,7 +972,8 @@ Pack `audio`.
 
 **Où vivent les fichiers.** Dans une bibliothèque de sons sur la machine. Le champ « Fichier » d'un
 bloc audio ouvre un navigateur qui la parcourt, avec un bouton pour importer un son depuis ton
-ordinateur. Un son importé est rangé à plat, et jamais écrasé : un fichier de même nom mais de
+ordinateur. Le dossier `projection` qu'on y voit parfois contient les
+[images et vidéos projetées](#12-lécran-de-projection) : ne le renomme pas. Un son importé est rangé à plat, et jamais écrasé : un fichier de même nom mais de
 contenu différent arrive sous un autre nom.
 
 **La sortie matérielle** se choisit dans *Déclarer → Sortie audio* : c'est un réglage global de la
@@ -758,6 +990,19 @@ audio désignent tous le groupe par son nom.
 **Le pad d'une banque de chansons** — le bloc *Lecture (banque de chansons)* — devient rouge
 pendant la lecture, orange en pause, et reprend sa couleur à la fin. Appuyer à nouveau dessus
 reprend la lecture ; appuyer sur un autre pad du même groupe passe à son morceau.
+
+**Ce que fait un second appui sur le pad d'une musique** dépend des blocs que tu poses :
+
+| Tu veux que le second appui… | Pose |
+|---|---|
+| relance la musique du début | **Lecture audio**, en mode exclusif |
+| la mette en pause, puis la reprenne | **Lecture / Pause**, ou **Lecture (banque de chansons)** |
+| l'arrête, le suivant repartant du début | **Lecture / Pause**, puis un **Arrêt audio** du même groupe branché sur sa sortie `paused` |
+| ne fasse rien | **Ignorer un double appui** réglé sur la durée du morceau, puis **Lecture audio** sur sa sortie `passed` |
+
+Dans le dernier cas, le pad reste sourd toute la durée réglée, même si tu as coupé la musique entre
+temps avec un autre pad. Dans les trois premiers, un **Ignorer un double appui** d'une seconde devant
+le bloc audio évite qu'un appui en double compte pour un second appui.
 
 ---
 
@@ -778,10 +1023,73 @@ l'afficheur de projecteur et le retour LED, mais tu peux en inventer d'autres �
 `tilt`. Une **catégorie**, texte libre elle aussi (« Face », « Contre »), sert à les regrouper
 visuellement sur la page.
 
-**Les modèles de projecteur** gardent un nom, une catégorie et des rôles pour ne pas les retaper.
-À la création d'un projecteur, le champ « Modèle » les pré-remplit. Le modèle est **copié** : le
-modifier plus tard ne change pas les projecteurs déjà créés. Les modèles sont communs à tous les
-projets.
+**Partir d'un modèle.** À la création d'un projecteur, le champ « Modèle » remplit le nom, la
+catégorie et les rôles à ta place. Il propose deux listes :
+
+| | |
+|---|---|
+| **Livrés avec padloom2** | les appareils courants, sans marque (voir le tableau plus bas). Tu ne peux ni les modifier ni les supprimer |
+| **Mes modèles** | ceux que tu as enregistrés, communs à tous les projets. La liste n'apparaît que s'il y en a |
+
+Les modèles livrés, et ce que fait chaque canal, dans l'ordre :
+
+| Modèle | Canaux |
+|---|---|
+| Gradateur | `dimmer` |
+| PAR LED RGB | `red`, `green`, `blue` |
+| PAR LED RGB + dimmer | `dimmer`, `red`, `green`, `blue` |
+| PAR LED RGB + dimmer, strobe | `dimmer`, `red`, `green`, `blue`, `strobe` |
+| PAR LED RGB + programmes | `dimmer`, `red`, `green`, `blue`, `strobe`, `mode`, `speed` |
+| PAR LED RGBW, + dimmer, + dimmer et strobe, + programmes | les mêmes, avec `white` après `blue` |
+| PAR LED RGBWA+UV, + dimmer, + dimmer et strobe | les mêmes, avec `white`, `amber`, `uv` après `blue` |
+| Stroboscope | `dimmer`, `strobe` |
+
+- `dimmer` est l'intensité générale, `strobe` le stroboscope, `amber` l'ambre et `uv` la lumière noire.
+- **Gradateur** sert aux projecteurs traditionnels (PC, découpe, PAR à lampe) : un par circuit. Pour
+  un bloc de puissance à six circuits, crée six projecteurs, sur six canaux qui se suivent.
+- **+ programmes** : beaucoup de PAR LED ont un canal `mode` qui lance leurs programmes intégrés, et
+  un canal `speed` pour leur vitesse. En général, `mode` à 0 te laisse
+  choisir la couleur avec `red`, `green` et `blue`.
+
+**Vérifie l'ordre des canaux dans la notice.** Il change d'un appareil à l'autre, même entre deux
+PAR LED qui se ressemblent : l'un met l'intensité en premier, l'autre en dernier. La notice donne un
+tableau par **mode DMX** (« 4CH », « 7CH »…) :
+
+1. règle l'appareil sur un mode, avec son menu ou ses interrupteurs ;
+2. choisis le modèle qui a le même nombre de canaux ;
+3. compare chaque ligne au tableau de la notice et corrige les **décalages**. Le canal 1 de la
+   notice est le décalage 0, le canal 2 le décalage 1, et ainsi de suite.
+
+Si le rouge allume le vert, ou si rien ne s'allume, c'est presque toujours là que ça se joue.
+
+**Garder ton propre modèle.** Une fois les décalages justes, **Enregistrer comme modèle** range le
+nom, la catégorie et les rôles dans *Mes modèles* : le projecteur suivant du même type se crée sans
+rien retaper. Pour en supprimer un, ouvre *Mes modèles de projecteurs* au bas de la page. Pour le
+modifier, va dans *Déclarer → Modèles de projecteur*.
+
+Un modèle, livré ou à toi, est **copié** dans le projecteur : le modifier, ou installer une nouvelle
+version de padloom2, ne change pas les projecteurs déjà créés.
+
+**Imprimer la feuille d'accroche.** Le bouton **Imprimer**, en haut de la page *Projecteurs*, sort la
+liste à emporter en haut de l'échelle, sur papier ou en PDF : une ligne par projecteur, rangée par
+périphérique, puis par adresse.
+
+| Colonne | Ce qu'elle dit |
+|---|---|
+| Périphérique | l'univers ou le boîtier DMX sur lequel le projecteur est branché |
+| Adresse | l'adresse DMX à régler sur l'appareil : son canal de base |
+| Projecteur, Catégorie | comme sur la page |
+| Canaux | les canaux occupés, du canal de base au dernier rôle déclaré |
+| Rôles | ce que fait chaque canal, avec son vrai numéro : `12 red` |
+
+- **Canaux partagés avec…**, encadré sous un nom : deux projecteurs du même périphérique occupent les
+  mêmes canaux. C'est voulu si tu leur as donné la même adresse pour qu'ils fassent toujours la même
+  chose ; sinon, l'un des deux est mal adressé.
+- Un appareil qui a plus de canaux que de rôles déclarés occupe plus de place que la feuille ne le
+  dit. Vérifie dans sa notice, ou déclare tous ses canaux.
+- Au-delà de 32 rôles (une guirlande de plus de dix ampoules), seuls les premiers et les derniers
+  sont écrits.
+- La feuille sort toujours en entier, même si une recherche est en cours à l'écran.
 
 ### Le geste d'une console
 
@@ -900,7 +1208,7 @@ La palette **Éléments**, à gauche, a quatre familles :
 | Famille | Ce qu'il y a |
 |---|---|
 | *Lumière* | PC, PAR 64, Découpe, PAR LED, Guirlande |
-| *Plateau* | Personnage, Table, Chaise, Praticable, Tête de rhinocéros |
+| *Plateau* | Personnage, Table, Chaise, Praticable, Tête de rhinocéros ; dessous, **Importer un objet 3D…** |
 | *Personnages et décor* | ceux du spectacle qui ne sont pas posés dans la mémoire choisie |
 | *Déjà dans le projet* | les projecteurs du projet que le plan ne montre pas encore, avec leur univers et leur adresse |
 
@@ -913,6 +1221,35 @@ La palette **Éléments**, à gauche, a quatre familles :
 Un personnage ou un élément de décor ajouté n'est posé que dans la mémoire choisie : dans les
 autres, il attend sous *Personnages et décor*. Un projecteur, lui, est accroché pour tout le
 spectacle.
+
+#### Importer un objet 3D
+
+Pour un fauteuil, un arbre ou un personnage que la palette n'a pas, **Importer un objet 3D…**
+prend un fichier **`.glb`** : le format d'objet 3D que proposent la plupart des bibliothèques de
+modèles, et que les logiciels de dessin 3D savent enregistrer.
+
+1. Touche **Importer un objet 3D…** et choisis le fichier. L'objet se pose sur le plateau, dans la
+   mémoire choisie, sous le nom du fichier.
+2. S'il est couché ou à l'envers, touche **Basculer** (un quart de tour vers l'avant) ou
+   **Pencher** (sur le côté), dans l'inspecteur, jusqu'à ce qu'il soit droit.
+3. Vérifie sa **Taille** : c'est sa plus grande dimension, en mètres. L'objet arrive à la taille
+   écrite dans son fichier. Certains fichiers se trompent d'unité : au-dessous de 5 cm ou au-dessus
+   de 20 m, l'objet est ramené à 1,7 m, un message le dit, et c'est à toi de la régler.
+
+Ensuite il se place, se tourne et se range par mémoire comme une chaise ou un personnage. Pour en
+poser deux, importe le fichier deux fois : il n'est gardé qu'une fois.
+
+Le simulateur ne garde que la **forme** et les **couleurs unies**. Un objet dont le bois ou le
+tissu est une image (une *texture*) arrive en gris : choisis sa couleur dans l'inspecteur. Un
+personnage animé reste dans sa pose de départ, sans choix de posture.
+
+| Message | Que faire |
+|---|---|
+| *Fichier trop lourd* (plus de 10 Mo), *Modèle trop détaillé* (plus de 200 000 triangles) | prendre une version allégée, souvent appelée « low poly », ou aux textures plus petites |
+| *Ce modèle est compressé* | l'ouvrir dans un logiciel 3D et l'exporter en `.glb` sans compression |
+| *Ce fichier n'est pas un modèle .glb*, *incomplet*, *abîmé* | le télécharger de nouveau, au format `.glb` (pas `.gltf`, `.obj` ni `.fbx`) |
+
+Les objets importés partent avec l'export du projet, et avec le fichier `.json` du spectacle.
 
 #### Le plan et la Vue 3D
 
@@ -963,7 +1300,7 @@ Il sépare toujours deux choses : en haut, ce qui vaut pour **tout le spectacle*
 |---|---|---|
 | **un projecteur** | nom, univers, adresse, gélatine, ouverture, accroche et visée (en mètres) ; sous **Appareil**, le type, la netteté, les couteaux, la rotation | le **niveau** ; la **couleur** d'un PAR LED |
 | **une guirlande** | nom, univers, adresse, nombre d'ampoules, flèche, points d'accroche côté jardin et côté cour | ses **ampoules** (voir plus bas) |
-| **un personnage ou un élément** | nom, couleurs (haut et bas pour un personnage), dimensions d'un praticable, taille de la tête | posture d'un personnage (debout, en robe, bras levés, assis, prostré), place, orientation, **Même place partout**, **Retirer de cette mémoire** |
+| **un personnage ou un élément** | nom, couleurs (haut et bas pour un personnage), dimensions d'un praticable, taille de la tête ou d'un objet importé, **Basculer** et **Pencher** pour redresser celui-ci | posture d'un personnage (debout, en robe, bras levés, assis, prostré), place, orientation, **Même place partout**, **Retirer de cette mémoire** |
 | **une mémoire** | — | sa fiche (voir *Les mémoires*) |
 | **le plateau** (*Salle → Plateau…*) | dimensions, sol, fond, brouillard | — |
 
@@ -1207,7 +1544,7 @@ retirés restent hors patch : pour revenir en arrière, pose plutôt l'autre sal
 **Exporter…** ouvre un assistant en trois étapes :
 
 1. **Quoi** : *Dossier PDF* (une page par mémoire), *Images* (une image par mémoire), *Le
-   spectacle* (le fichier `.json`, à rouvrir ailleurs) ou *Niveaux DMX* ;
+   spectacle* (le fichier `.json`, à rouvrir ailleurs, objets importés compris) ou *Niveaux DMX* ;
 2. **Quelles mémoires** : toutes sont cochées, sauf les variantes en brouillon. Le spectacle
    saute cette étape ;
 3. **Cadrage** : *Salle*, *Côté jardin*, *Plongée* ou *Cadrage actuel* (la Vue 3D telle que tu
@@ -1294,7 +1631,324 @@ Le détail du format d'un spectacle est dans la fiche du pack.
 
 ---
 
-## 12. Les séquences
+## 12. L'écran de projection
+
+Pack `projection`. Un vidéoprojecteur montre des images et des vidéos au public, et ce sont les pads
+de ta vue qui les lancent : une affiche à l'entrée, des vagues au deuxième acte, le noir entre les deux.
+Il peut aussi montrer ce que filme [une caméra](#projeter-la-caméra), et des [surtitres](#les-surtitres),
+seuls ou par-dessus l'image. Si le vidéoprojecteur est posé de travers, [redresse
+l'image](#redresser-limage).
+
+**L'écran** est une page à part, `/p/projection/ecran`. Ce n'est pas un Player : elle n'a ni pad, ni
+bouton, ni message, et le curseur de la souris ne s'y voit pas. Elle est noire tant qu'aucun pad ne lui
+demande quelque chose. Quand le Player change de vue, l'écran ne bouge pas : le public ne voit rien de ce
+que tu fais en régie.
+
+### Préparer les images et les vidéos
+
+*Déclarer → Projection* : **Importer images ou vidéos**, ou glisse-les sur la page. Ces fichiers sont
+communs à tous les projets, comme les sons.
+
+**Les images**
+
+- Formats lus : **JPEG, PNG, WebP, GIF**, 30 Mo au plus. Un fichier d'un autre format (SVG, PDF, HEIC
+  d'un iPhone) ou abîmé est refusé avec un message : exporte-le d'abord en JPEG ou en PNG.
+- L'image est montrée **entière**, la plus grande possible, avec du noir autour si elle n'a pas les
+  proportions de l'écran. Pour remplir l'écran, prépare-la à sa définition, souvent 1920 × 1080.
+
+**Les vidéos**
+
+- Formats lus : **MP4, WebM, MOV**, 2000 Mo au plus. Le plus sûr est un **MP4 en H.264 avec un son
+  AAC** : c'est ce que tous les navigateurs lisent. L'extension ne dit pas tout : un `.mov` ou un
+  `.mp4` en HEVC (les iPhone récents), en ProRes ou en AV1 ne passe que sur certains ordinateurs.
+  AVI, MKV, WMV : à convertir d'abord.
+- À l'import, padloom2 essaie d'ouvrir la vidéo dans ton navigateur et te prévient s'il n'y arrive pas.
+  L'essai qui compte reste celui sur l'ordinateur qui projette, avec le navigateur du spectacle.
+- Comme une image, la vidéo est montrée **entière**, avec du noir autour si besoin.
+- Elle est lue au fur et à mesure, jamais chargée d'un bloc : une vidéo longue ne pose pas de problème
+  à l'ordinateur. Sur un second ordinateur, préfère un **câble réseau** au wifi.
+- Dans la bibliothèque, les vidéos se lisent sur place, son coupé au départ.
+
+**Dans les deux cas**
+
+- Un fichier du même nom qu'un autre ne le remplace pas : il arrive sous un autre nom.
+- **Supprimer** un fichier le retire pour tous les projets. S'il est à l'écran à ce moment-là, il y
+  reste, mais recharger la page ne le ramènerait pas.
+
+### Ouvrir l'écran
+
+**Le vidéoprojecteur est branché sur l'ordinateur de régie.** Règle le système pour qu'il *étende* le
+bureau au lieu de le recopier. Dans *Déclarer → Projection*, clique **Ouvrir l'écran ↗**, détache
+l'onglet dans sa propre fenêtre et glisse-la sur le vidéoprojecteur. Clique dedans, puis tape **F** (ou
+double-clique) pour le plein écran. Pour en sortir : **F** encore, ou **Échap**.
+
+**Le vidéoprojecteur est sur un second ordinateur du même réseau.** Ouvre un navigateur sur cet
+ordinateur, avec l'adresse que tu utilises pour la régie suivie de `/p/projection/ecran`, par exemple
+`http://192.168.1.20:8000/p/projection/ecran`, puis **F**.
+
+Avant l'arrivée du public :
+
+- passe en plein écran assez tôt : le navigateur affiche quelques secondes un message qui dit comment
+  en sortir ;
+- coupe la **mise en veille** et l'économiseur d'écran de l'ordinateur qui projette. La page les
+  empêche elle-même sur l'ordinateur de régie ouvert en `localhost` ; sur un second ordinateur, le
+  navigateur ne lui en donne pas le droit ;
+- **clique une fois dans la page**, même si elle est déjà en plein écran : sans cela, les vidéos
+  jouent sans leur son (voir [le son](#le-son-dune-vidéo)) ;
+- ne laisse pas l'écran derrière une autre fenêtre ni dans un onglet en arrière-plan : un navigateur ne
+  charge pas une vidéo dans une page qu'on ne voit pas ;
+- lance chaque image et chaque vidéo une fois. La première fois, l'écran télécharge l'image, ce qui
+  peut prendre un moment en wifi. Ensuite il la garde.
+
+### Redresser l'image
+
+Un vidéoprojecteur posé sur le côté, trop haut ou trop bas ne donne pas un rectangle mais un
+**trapèze** : un bord plus grand que l'autre. Tu le corriges en amenant les quatre coins de l'image sur
+les quatre coins de l'écran de la salle. Tout ce qui est projeté suit : images, vidéos, caméra, surtitres.
+
+1. Règle d'abord ce qui peut l'être sur l'appareil : sa place, le zoom, la netteté. Si son propre menu
+   redresse les images tout seul, coupe cette fonction : elle se battrait avec la tienne.
+2. Fais en sorte que l'image **déborde un peu** de l'écran de tous les côtés. padloom2 ne peut que
+   rapetisser l'image, jamais l'agrandir au-delà de ce que l'appareil éclaire.
+3. Ouvre l'écran et mets-le en plein écran (**F**). Garde la touche **C** appuyée **deux secondes** : une
+   mire apparaît, avec un panneau.
+4. Glisse chaque coin de la mire à la souris jusqu'au coin de l'écran. Pas besoin de viser le rond : le
+   coin le plus proche suit la souris.
+5. Affine au clavier : **Tab** passe au coin suivant, les **flèches** le déplacent d'un point, **Maj +
+   flèche** de dix.
+6. **Voir l'image** (**M**) cache la mire et montre ce qui est projeté. Reviens à la mire par la même touche.
+7. **Terminer** (**Entrée**). Plus rien du réglage ne se voit.
+
+- **Remettre l'image droite** (**R**) annule tout. Un second appui reprend ton réglage, si tu as appuyé
+  par erreur ; une fois le panneau fermé, c'est trop tard.
+- Un coin qui ne bouge plus est arrivé à la limite : padloom2 refuse les coins croisés et une image
+  écrasée.
+- Le cercle de la mire doit avoir l'air rond, et ses carreaux carrés. Sinon l'image est étirée : un des
+  coins n'est pas au bon endroit, ou l'écran de la salle n'a pas les proportions de l'image.
+- Une vidéo en cours continue pendant le réglage. Le public, lui, voit la mire : le widget **Écran du
+  public** le rappelle à la régie.
+- Hors du réglage, la souris et les flèches n'ont aucun effet, et un appui bref sur **C** non plus.
+
+**Où ce réglage est gardé.** Dans le navigateur de l'ordinateur qui projette, tout de suite, sans rien
+enregistrer. Il est encore là si tu fermes la page, si tu redémarres l'ordinateur ou padloom2. Il ne
+part pas avec le projet : il dépend de la salle, pas du spectacle. Donc :
+
+- **deux ordinateurs qui projettent** ont chacun leur réglage ;
+- **deux vidéoprojecteurs sur le même ordinateur** : ouvre le second avec `?2` à la fin de l'adresse,
+  `/p/projection/ecran?2`. Il a alors son propre réglage. Sans cela, les deux fenêtres partagent le même ;
+- garde **la même adresse et le même navigateur** d'une fois sur l'autre : `localhost` et
+  `192.168.1.20` comptent pour deux adresses. Une fenêtre de navigation privée oublie tout, effacer
+  les données du navigateur aussi, et Safari peut le faire seul après une semaine sans ouvrir la page.
+
+Le réglage est à refaire dès que le vidéoprojecteur bouge. Une seule image, un seul écran : padloom2 ne
+fait ni masque, ni raccord entre deux vidéoprojecteurs.
+
+### Projeter
+
+Derrière un pad, pose l'un de ces blocs :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| **Projeter une image** | l'image choisie remplace ce qui est à l'écran, avec un fondu en secondes (`0` : d'un coup) |
+| **Projeter une vidéo** | la vidéo joue une fois ; sa dernière image reste à l'écran |
+| **Projeter une vidéo en boucle** | la vidéo recommence jusqu'à ce qu'un autre pad la remplace |
+| **Projeter une vidéo, puis noir** | la vidéo joue une fois, puis l'écran passe au noir |
+| **Projeter la caméra** | ce que filme la caméra branchée sur l'ordinateur qui projette ([à préparer avant](#projeter-la-caméra)) |
+| **Noir à l'écran** | l'image, la vidéo ou la caméra laisse place au noir, avec un fondu. Un [surtitre](#les-surtitres) affiché reste |
+
+- **Arrêter une vidéo**, c'est mettre autre chose à sa place : *Noir à l'écran*, une image, une autre
+  vidéo. Son image et son son s'en vont ensemble, le temps du fondu.
+- Retoucher le pad d'une vidéo la **relance du début**. Pour qu'un double appui ne la relance pas,
+  place un bloc [Ignorer un double appui](#éviter-quun-double-appui-relance-tout) avant.
+- L'image est chargée entièrement avant que le fondu commence, et la vidéo prête à jouer : pas de
+  clignotement. Sur un réseau lent, l'écran garde ce qu'il montrait jusque-là.
+- Un pad touché pendant un fondu part de ce qu'on voit à ce moment-là. Le dernier geste gagne.
+- La suite du flow **n'attend pas** la fin du fondu, ni celle de la vidéo. Pour enchaîner, mets un
+  **Delay** de la durée voulue.
+- L'image ou la vidéo choisie n'existe plus ? L'écran ne change pas et le bloc sort par `error`.
+- **Panic** passe l'écran au noir d'un coup, coupe le son de la vidéo, éteint la caméra et efface le
+  surtitre.
+- Ces blocs marchent aussi dans une séquence. Si plusieurs écrans sont ouverts, ils montrent tous la
+  même chose ; deux vidéos y sont lancées ensemble, mais pas calées à l'image près.
+
+### Le son d'une vidéo
+
+Le son sort de **l'ordinateur qui projette**, pas de celui de la régie : c'est lui qu'il faut brancher
+sur la sono. Il ne passe pas par les groupes audio de padloom2, donc ni les faders de volume ni les
+effets n'agissent dessus. Pour un son important, une autre solution : projeter une vidéo sans son et
+lancer la musique avec un bloc audio, derrière le même pad.
+
+Un navigateur **refuse de jouer du son tant que personne n'a cliqué dans la page**. Clique donc une
+fois dans l'écran après l'avoir ouvert **ou rechargé** (la touche F compte aussi). Si tu oublies, la
+vidéo joue quand même, muette ; le public ne voit aucun message, et un clic dans la page ramène le son.
+
+Safari est plus strict et peut demander un clic à chaque vidéo : préfère Chrome, ou autorise la
+lecture automatique pour cette adresse dans *Réglages → Sites web* de Safari.
+
+### Projeter la caméra
+
+Un visage en gros plan, des mains sur une table, une marionnette : une caméra montre au fond de la salle
+ce qu'on n'y voit pas. Elle se branche en USB sur **l'ordinateur qui projette**, celui où la page de
+l'écran est ouverte ; pas sur la régie, si ce sont deux ordinateurs.
+
+**La limite à connaître.** Un navigateur n'ouvre une caméra que dans une page en `localhost` ou en
+**HTTPS**. Donc :
+
+- vidéoprojecteur sur l'**ordinateur de régie** : ouvre l'écran avec une adresse qui commence par
+  `http://localhost`. C'est le cas le plus simple ;
+- écran sur un **second ordinateur**, avec une adresse comme `http://192.168.1.20:8000` : la caméra y est
+  impossible. Il faut servir padloom2 en HTTPS (voir deploy.md), ou projeter depuis la régie.
+
+**La préparer, avant l'arrivée du public.** Le navigateur demande l'autorisation la première fois, et sa
+question s'affiche à l'écran.
+
+1. Dans l'écran, garde **C** appuyée deux secondes, puis clique **Préparer la caméra**.
+2. Autorise-la quand le navigateur le demande, pour toutes les visites et pas seulement cette fois. Son
+   image apparaît dans le panneau.
+3. S'il y a plusieurs caméras, clique celle que tu veux. padloom2 retient la première ouverte, ou celle
+   que tu as choisie, au même endroit que [le réglage de l'image](#redresser-limage).
+4. **Terminer**, puis essaie ton pad.
+
+**Pendant le spectacle**, le bloc *Projeter la caméra* la met à l'écran avec un fondu, et n'importe quelle
+autre projection la remplace.
+
+- Le voyant de la caméra s'allume quand elle arrive à l'écran et s'éteint quand elle n'y est plus.
+  L'allumage prend une seconde ou deux : l'écran garde ce qu'il montrait en attendant.
+- **Jamais son micro** : padloom2 ne le demande pas.
+- L'image a un léger retard, comme toute caméra branchée sur un ordinateur. Sur un comédien qu'on voit
+  aussi en vrai, il se remarque.
+- L'image n'est pas retournée comme dans un miroir.
+- Tant que la caméra n'a pas été autorisée, le pad ne fait rien, plutôt que d'afficher la question du
+  navigateur devant le public.
+- La caméra choisie manque ? padloom2 n'en prend **jamais une autre** à sa place : le public verrait peut-être
+  la régie. Pour en changer, repasse par le panneau.
+- **Débranchée pendant qu'elle est à l'écran**, sa dernière image y reste. Rebranchée, elle revient seule en
+  quelques secondes.
+- Une seule caméra par écran : deux pads ne peuvent pas passer de l'une à l'autre.
+- Firefox et Safari peuvent redemander l'autorisation à chaque ouverture de la page : préfère Chrome ou
+  Edge, ou refais l'étape 1 après chaque rechargement.
+
+### Les surtitres
+
+Un **surtitre** est un texte court projeté pendant qu'on joue : la traduction d'une réplique, les paroles
+d'un chant. On les prépare à l'avance dans une **liste**, puis on les fait défiler un par un.
+
+**Écrire la liste.** *Déclarer → Surtitres → + Ajouter*. Donne-lui un nom, puis tape ou colle le texte :
+
+```
+Où étais-tu ?
+
+Au théâtre.
+Je t'ai attendu.
+
+-
+
+Il fait nuit.
+```
+
+- **Une ligne vide** sépare deux surtitres. Plusieurs lignes vides comptent pour une : un texte collé
+  depuis un traitement de texte passe sans nettoyage.
+- **Un simple retour à la ligne** reste dans le même surtitre, ici le deuxième, sur deux lignes.
+- **Un tiret seul** (`-`) fait un **surtitre vide** : rien à l'écran pendant un silence, sans que la
+  personne en régie change de geste. Elle appuie sur *suivant*, comme pour les autres.
+- Le texte s'affiche tel que tu l'as écrit : accents, guillemets, autres alphabets.
+
+À droite s'affiche ce que donne ton texte, avec les **numéros**. Clique un surtitre pour le voir dans
+l'aperçu, et règle sa **taille** et sa **position**, de tout en haut à tout en bas. Ces deux réglages
+valent pour toute la liste. La taille est une part de la hauteur de l'écran : elle reste juste quel que
+soit le vidéoprojecteur. Un texte trop long passe à la ligne, puis rétrécit s'il ne tient toujours pas.
+Un bandeau sombre derrière les lettres les garde lisibles sur une image claire.
+
+Un projet peut avoir plusieurs listes, une par acte ou par chant. Elles font partie du projet : elles
+partent avec son export et reviennent à l'import.
+
+**Les pads.** Un geste par bloc :
+
+| Bloc | Ce qu'il fait |
+|---|---|
+| **Surtitre suivant** | montre le suivant. Après le dernier, plus rien à l'écran |
+| **Surtitre précédent** | revient au précédent. Avant le premier, plus rien à l'écran |
+| **Aller au surtitre n°** | montre ce numéro. `0` revient au début sans rien montrer |
+| **Effacer le surtitre** | plus rien à l'écran, mais la place est gardée : *suivant* donne celui d'après, *précédent* remet celui que tu viens d'effacer |
+
+- Pour tout conduire d'une main, pose un widget [Clavier](#jouer-les-pads-au-clavier) dans la vue et associe
+  *suivant* et *précédent* à deux touches, ou à une télécommande de présentation.
+- Chaque liste garde sa place. Une seule est à l'écran à la fois : lancer un chant remplace le surtitre
+  de l'acte, et l'acte reprend ensuite où il en était.
+- **Avant chaque représentation**, lance *Aller au surtitre n°* avec `0` : la place de la veille est
+  encore là si padloom2 n'a pas été arrêté.
+- Un numéro qui n'existe pas, une liste vide ou supprimée : l'écran ne change pas et le bloc sort par
+  `error`. Si tu supprimes la liste **affichée**, son surtitre s'efface.
+
+**Par-dessus l'image.** Les surtitres et l'image sont indépendants. Changer d'image ou de vidéo n'efface
+pas le surtitre, et **Noir à l'écran** non plus : le texte continue sur fond noir. Pour que tout
+disparaisse, mets *Noir à l'écran* et *Effacer le surtitre* derrière le même pad. **Panic** fait les deux.
+
+**En régie**, le widget **Surtitres** montre ce que le public lit et ce que donnera le prochain *suivant*,
+avec la place (`37 / 104`). Il suit la dernière liste lancée. Avant le premier appui, il montre celle du
+projet s'il n'y en a qu'une.
+
+**Corriger pendant la représentation.** *Modifier*, corrige, *Enregistrer* : si le surtitre est à
+l'écran, le nouveau texte y arrive en deux secondes environ. La place ne bouge pas, même si tu ajoutes ou
+retires des surtitres avant lui : padloom2 suit le texte, pas le numéro. Un pad *Aller au surtitre n°*,
+lui, garde son numéro ; vérifie-le après un ajout.
+
+### Savoir ce que fait l'écran
+
+L'écran n'affiche jamais de message, puisque le public le regarde. C'est la régie qui est prévenue, à
+deux endroits : le widget **Écran du public**, à poser dans ta vue, et *Déclarer → Projection*.
+
+| Ce qu'il dit | Ce que ça veut dire |
+|---|---|
+| le nom du fichier, *Caméra* ou *Noir* | c'est ce qui est demandé à l'écran |
+| *Rien demandé* | aucun pad n'a rien projeté depuis le démarrage de padloom2 |
+| *chargement…* | la vidéo arrive, ou le réseau est trop lent pour elle. Si ça dure, la page est peut-être cachée derrière une autre fenêtre |
+| *terminée* | la vidéo est arrivée au bout |
+| *Aucun écran ouvert* | la page de l'écran est fermée, ou son ordinateur n'est plus sur le réseau |
+| *Son coupé* | personne n'a encore cliqué dans la page de l'écran |
+| *Fichier illisible* | le navigateur de l'écran n'arrive pas à ouvrir ce fichier. L'écran garde ce qu'il montrait. Convertis la vidéo en MP4 (H.264) |
+| *Réglage en cours* | le panneau de réglage est ouvert dans la page de l'écran, et le public le voit |
+| *Caméra impossible* | l'écran n'est ouvert ni en `localhost` ni en HTTPS |
+| *Caméra pas autorisée* | personne ne l'a encore préparée dans cette page |
+| *Caméra refusée* | l'autorisation a été refusée. Clique sur l'icône à gauche de l'adresse du navigateur pour la rendre. Sur un Mac, regarde aussi *Réglages Système → Confidentialité et sécurité → Caméra* ; sous Windows, *Paramètres → Confidentialité → Caméra* |
+| *Caméra absente ou débranchée* | la caméra choisie n'est pas là. L'écran garde ce qu'il montrait |
+| *La caméra ne répond pas* | souvent prise par un autre logiciel (visioconférence) : ferme-le |
+
+### Emporter un projet qui a des vidéos
+
+L'export emporte les vidéos que les blocs du projet utilisent. Le fichier peut donc être très lourd,
+et sa préparation prendre plusieurs minutes.
+
+**L'import, lui, s'arrête à 2000 Mo** pour tout le contenu du projet : vidéos, images et sons compris.
+Au-delà, il répond « Archive trop volumineuse » et ne crée rien. L'export ne t'en avertit pas : regarde
+la taille du fichier. Trois solutions :
+
+- réduire les vidéos : en 1920 × 1080, 8 Mbit/s suffisent, soit environ 60 Mo par minute ;
+- ou emporter les vidéos à part. Garde une copie des fichiers, supprime les plus lourds dans
+  *Déclarer → Projection*, puis exporte : l'export signale qu'ils manquent. Sur l'autre ordinateur,
+  importe le projet, puis les vidéos dans *Déclarer → Projection*. Si elles y portent **le même nom**
+  qu'avant, les blocs les retrouvent ;
+- ou, si tu lances padloom2 depuis un terminal sur l'autre ordinateur, relever la limite avec la
+  variable `MAX_IMPORT_MB`. Chaque fichier passe alors en entier dans la mémoire de l'ordinateur.
+
+### Si la liaison se coupe
+
+L'écran garde l'image et se reconnecte seul. Rechargé, ou rallumé, il retrouve ce qui doit être à
+l'écran. Une vidéo continue tant qu'elle a de l'avance ; si elle finit par s'arrêter, elle repart en
+quelques secondes une fois la liaison revenue, là où elle devrait en être. Page rechargée : elle reprend
+aussi à peu près où elle en était, mais sans son jusqu'à ce que tu cliques dans la page. Si c'est **padloom2** qui redémarre, l'écran garde aussi son image, mais padloom2 a oublié
+laquelle : recharger la page à ce moment-là donne le noir, jusqu'au prochain pad.
+
+La **caméra** ne passe pas par padloom2 : une coupure du réseau ne l'arrête pas. Le [réglage de
+l'image](#redresser-limage) non plus n'en dépend pas.
+
+Le **surtitre** revient aussi après un rechargement. Si padloom2 redémarre pendant que l'écran est ouvert,
+l'écran lui rend la place : le suivant est bien le suivant. Si l'écran a été fermé entre-temps, la place
+est perdue : reprends avec *Aller au surtitre n°*.
+
+---
+
+## 13. Les séquences
 
 Pack `sequences`. *Déclarer → Séquences.*
 
@@ -1466,7 +2120,7 @@ version jusqu'au prochain lancement, et le Panic arrête toutes les séquences.
 
 ---
 
-## 13. Les macros
+## 14. Les macros
 
 *Construire → Macros.* Une macro est un script gardé sous un nom, qu'on relance d'un clic.
 
@@ -1494,26 +2148,35 @@ avec des exemples, est dans [pl.md](pl.md).
 
 ---
 
-## 14. Quand ça ne marche pas
+## 15. Quand ça ne marche pas
 
 | Ce que tu observes | À regarder en premier |
 |---|---|
 | un bouton ne fait rien | ouvre sa page de blocs, clic droit → **Déclencher** : si ça marche là, le problème est le déclencheur, pas le flow |
 | un bouton physique ne répond pas | la liaison est propre à la vue : vérifie que c'est bien **cette** vue qui est ouverte dans le Player |
+| une touche du clavier ne lance rien | la fenêtre du Player est-elle active ? Clique dedans. La touche doit être dans un widget Clavier de **cette** vue |
+| un pad ne répond qu'une fois sur deux | y a-t-il un bloc **Ignorer un double appui** dans son flow ? Sa durée est peut-être trop longue |
+| un pad ne change rien sur le vidéoprojecteur | le fichier existe-t-il encore dans *Déclarer → Projection* ? La page ouverte est-elle bien `/p/projection/ecran`, sur le bon serveur ? Le widget [Écran du public](#savoir-ce-que-fait-lécran) dit s'il est illisible |
+| *Surtitre suivant* ne montre rien | regarde le widget **Surtitres** : la liste est peut-être à sa fin (la place de la veille), ou le surtitre est un tiret seul, donc vide |
+| l'image projetée est de travers | [redresse-la](#redresser-limage) : touche **C** tenue deux secondes dans la page de l'écran |
+| la caméra n'arrive pas sur le vidéoprojecteur | le widget [Écran du public](#savoir-ce-que-fait-lécran) dit pourquoi. Le plus souvent : page ouverte ni en `localhost` ni en HTTPS, ou caméra [pas préparée](#projeter-la-caméra) |
+| une vidéo projetée n'a pas de son | clique une fois dans la page de l'écran. Le son sort de l'ordinateur qui projette, pas de la régie |
 | rien ne sort côté lumière ou son | le périphérique est-il le bon dans le bloc ? Le général (grand master) n'est-il pas à zéro ? |
 | un pad s'allume tout seul, ou au mauvais endroit | deux onglets Player ouverts sur la même vue — n'en garde qu'un |
 | une couleur n'apparaît pas sur le contrôleur | elle est probablement trop sombre : sous un quart de luminosité, la LED s'éteint |
 | un changement visuel n'apparaît pas après une mise à jour | le Player affiche une version compilée : il faut reconstruire le frontend et relancer le service |
 | une brique décrite ici n'existe pas chez toi | son pack n'est pas installé, ou il est masqué pour ce projet (page *Projets* → **Packs**) |
+| une vue ou un projet a disparu, ou a été abîmé | les [versions](#les-versions) de la vue, puis les [sauvegardes automatiques](#revenir-à-une-sauvegarde) |
 | une séquence ne repart pas au même état | elle part de l'état courant : mets un bloc de remise à zéro à 0 s |
 
 Ce qui **ne survit pas** au redémarrage du serveur : les compteurs de GO, les états
-allumé/éteint, le mode aveugle, les niveaux de submaster, les effets en cours. Ce qui survit :
+allumé/éteint, le mode aveugle, les niveaux de submaster, les effets en cours, l'image, la vidéo ou la caméra projetée. Ce
+qui survit :
 tout ce qui est enregistré — les vues, les blocs, les mémoires, les projecteurs.
 
 ---
 
-## 15. Recettes
+## 16. Recettes
 
 Des montages courants. Ceux qui parlent de lumière ou de son supposent le pack installé.
 

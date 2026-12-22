@@ -33,7 +33,7 @@ cascade déjà existante Device → Fixture). **Réponse 204** — destructif, p
 côté API (le frontend confirme avant d'appeler).
 
 ### GET /api/projects/{project_id}/export
-Archive zip `<nom>.padloom2.zip` (DEC-69) : `project.json` (format `padloom2-project`, `format_version` 1 : périphériques, fixtures, scènes, séquences, vues avec leurs widgets et flows, liste des sons) + `audio/<chemin relatif>` pour chaque son de la bibliothèque utilisé par un bloc (champ `audio_file_select`). Pas exportés : les modèles de vue et de projecteur (globaux), les blocs fournis avec l'application (fichiers suivis par git ; sans git, tous les blocs utilisés sont exportés ; en paquet installé, seuls les blocs du dossier `<dossier de données>/blocks/` sont exportés, y compris les copies personnalisées de blocs de pack), les sons désignés par un chemin absolu. Les **blocs perso** utilisés sont inclus (`blocks: [{kind, source}]` dans `project.json`). En-tête **`X-Export-Warnings`** : liste JSON (encodée pour l'URL) des sons non exportés (hors bibliothèque, introuvables). **404** si le projet n'existe pas.
+Archive zip `<nom>.padloom2.zip` (DEC-69) : `project.json` (format `padloom2-project`, `format_version` 1 : périphériques, fixtures, scènes, séquences, vues avec leurs widgets et flows, liste des sons) + `audio/<chemin relatif>` pour chaque son ou image projetée de la bibliothèque utilisé par un bloc (champ `audio_file_select`, ou `ref` vers `files`). Pas exportés : les modèles de vue et de projecteur (globaux), les blocs fournis avec l'application (fichiers suivis par git ; sans git, tous les blocs utilisés sont exportés ; en paquet installé, seuls les blocs du dossier `<dossier de données>/blocks/` sont exportés, y compris les copies personnalisées de blocs de pack), les sons désignés par un chemin absolu. Les **blocs perso** utilisés sont inclus (`blocks: [{kind, source}]` dans `project.json`). En-tête **`X-Export-Warnings`** : liste JSON (encodée pour l'URL) des sons non exportés (hors bibliothèque, introuvables). **404** si le projet n'existe pas.
 
 ### POST /api/projects/import
 `multipart/form-data`, champ `file` = une archive exportée. Crée **toujours un nouveau projet** (nom suffixé « (import) », « (import 2) »… s'il est pris) : jamais d'écrasement. Tout ou rien. Tous les identifiants sont réécrits ; les références sont retrouvées par le `type` déclaratif des champs de bloc (comme la duplication de vue). Les sons sont copiés dans la bibliothèque : identique = réutilisé, contenu différent = nouveau nom `nom-<hash>.ext` (les références suivent). **201** : `{ "project_id", "name", "counts", "warnings", "ports", "blocks" }` ; `blocks` = les blocs perso apportés par l'archive : `{ kind, status: "missing"|"identical"|"different", source }` (`source` seulement pour `missing`) — **jamais installés par l'import** : l'appelant confirme puis appelle `POST /api/block-library` ;  `ports` = les périphériques dont le port MIDI/USB est introuvable ici, chacun avec `device_id`, `config` (actuelle), `config_key`, `missing`, `candidates` (ports disponibles) et `suggestion` (le plus proche) — à appliquer par `PATCH /api/devices/{id}` ; `warnings` = le reste à régler (bloc absent de la bibliothèque, script qui désigne un objet par son numéro, son manquant, référence vide). **422** si le fichier n'est pas une archive valide, est d'une version plus récente, contient un nom de son dangereux, ou dépasse `MAX_IMPORT_MB` (défaut 2000).
@@ -201,6 +201,7 @@ Paramètres par type de bloc (`data`) :
 - `recall_scene` (mode console) : `{ "scene_id": int }` — envoie les `entries` d'une `Scene` existante (regroupées par device). `fade` (secondes, défaut 0) : fondu depuis l'état courant vers la scène, mêmes règles que `dmx_output`. Sorties : `success` / `error` (`ctx["recall_scene_error"]`).
 - `set_color` : `{ "color": str }` (hex, ex. `"#ef4444"`) — diffuse `{"type": "widget_color", "widget_id": int, "color": str}` sur `/ws` (cf. §Live) pour le widget qui a déclenché ce flow (`ctx["widget_id"]`, cf. plus bas). Aucune écriture en base : purement une diffusion en direct, le widget reprend sa couleur configurée (`style.color`) au prochain chargement de page. Ne fait rien si `ctx["widget_id"]` ou `color` est absent. Sortie : `default`.
 - `next_step` : `{ "name"?: str, "count"?: int, "loop"?: "loop"|"stay" }` (défauts `"go"`, 4, `"loop"`) — GO séquentiel : chaque exécution avance un compteur (`runtime_state.next_step`, non persisté, partagé par tous les widgets qui utilisent le même `name`) et sort par la sortie `1`…`count` (max 8). Après la dernière : repart à `1` (`loop`) ou reste dessus (`stay`). Sorties : `1` à `8`. `reset_step` : `{ "name"?: str }`, remet ce compteur à zéro. Sortie : `default`.
+- `ignore_double_press` : `{ "seconds"?: float }` (défaut 1) — laisse passer un déclenchement, puis ignore ceux du même widget pendant `seconds` (état runtime, non persisté). Un relâchement (`v` = 0) suit le sort de son appui. Sans `ctx["widget_id"]`, tout passe. Sorties : `passed` / `ignored`.
 - `toggle_state` : `{ "key"?: str }` (défaut `"on"`) — inverse un état on/off runtime propre à ce widget (`console_state.toggle_widget_state(widget_id, key)`, non persisté, cf. `.dev/DECISIONS.md` DEC-06/DEC-12), et sort par la branche correspondant au nouvel état. Sorties : `on` / `off`. Combiné avec `set_color` sur chaque branche, permet de composer un pad "switch"/"toggle" sans notion de mode de pad dédiée. Ne fait rien (sort par `off`) si `ctx["widget_id"]` est absent.
 
 ### POST /api/widgets/{widget_id}/trigger
@@ -279,6 +280,58 @@ Importe un fichier depuis l'ordinateur de l'opérateur ("Depuis cet ordinateur",
 
 ### DELETE /api/audio/files?path={relatif}
 Supprime un fichier ou un dossier vide. **204**. **400** chemin invalide, **409** dossier non vide.
+
+---
+
+## Projection
+
+Les images et les vidéos projetées, la caméra, et l'écran du public (pack `projection`).
+
+### GET /api/projection/images
+La bibliothèque, commune à tous les projets. **200** : `[{ "id": "projection/affiche.jpg", "name": "affiche.jpg", "url": str, "size": octets }]`. `id` est la valeur du champ `image` d'un bloc `project_image`.
+
+### POST /api/projection/images
+`multipart/form-data`, champ `file`. Le type est lu dans le contenu (JPEG, PNG, WebP, GIF), et l'extension enregistrée est la sienne. Jamais d'écrasement : `nom_2`, `nom_3`… ; la même image du même nom n'est pas rangée deux fois. **201** : une ligne comme ci-dessus. **415** si ce n'est pas une image reconnue, **413** au-delà de 30 Mo.
+
+### GET /api/projection/images/{name}
+Le fichier. **404** s'il est absent ou n'est pas une image reconnue. À demander par l'`url` donnée plus haut : elle porte la date du fichier, et le navigateur le garde en mémoire.
+
+### DELETE /api/projection/images/{name}
+**204**. **404** si l'image n'existe pas. Ce qui est à l'écran n'est pas touché.
+
+### GET /api/projection/videos
+Comme `/images`, pour les vidéos. `id` est la valeur du champ `video` des blocs `project_video`, `project_video_loop` et `project_video_black`.
+
+### POST /api/projection/videos?name={nom}
+Le corps de la requête **est le fichier** (pas un formulaire) : il est écrit sur le disque à mesure qu'il arrive. Type lu dans le contenu (MP4, WebM, MOV) ; mêmes règles de nom que pour une image. **201** : une ligne comme ci-dessus. **415** si ce n'est pas une vidéo reconnue, dès les premiers octets ; **413** au-delà de 2000 Mo ; **507** si le disque refuse l'écriture. Un envoi refusé ou interrompu ne laisse rien.
+
+### GET /api/projection/videos/{name}
+Le fichier, en entier ou par morceaux : une requête `Range` reçoit **206**, ou **416** si elle est hors du fichier. **404** s'il est absent ou n'est pas une vidéo reconnue.
+
+### DELETE /api/projection/videos/{name}
+**204**. **404** si la vidéo n'existe pas.
+
+### POST /api/projection/surtitres/decoupe
+Corps `{ "texte": str }`. **200** : la liste des surtitres que donnerait ce texte, un par paragraphe ; un tiret seul donne `""`. N'enregistre rien.
+
+Une liste de surtitres est une entité de type `surtitres` : `GET /api/entities/surtitres` rend `[{ "id", "name", "nombre" }]`, et son `data` vaut `{ "texte": str, "taille": 2 à 30, "hauteur": 0 à 100 }`. `taille` est en pour cent de la hauteur de l'écran ; `hauteur` à 0 place le texte en haut, à 100 en bas. Une valeur hors limites y est ramenée. **422** si `texte` n'est pas du texte ou dépasse un million de caractères.
+
+### GET /api/projection/ecrans
+Ce que font les écrans ouverts. **200** : `{ "projete": str | null, "ecrans": [{ "etat": "ok" | "charge" | "fini" | "illisible", "son": bool, "camera": str | null, "reglage": bool }] }`. `projete` : le nom du fichier demandé, `"camera"`, `"noir"`, ou `null` si rien ne l'a été depuis le démarrage du serveur. `son` à `false` : le navigateur de cet écran coupe le son tant que personne n'a cliqué dans sa page. `camera` : pourquoi la caméra demandée ne vient pas, `"http"` (page ouverte ni en `localhost` ni en HTTPS), `"autoriser"` (pas encore autorisée), `"refusee"`, `"absente"` ou `"muette"` (elle ne répond pas), sinon `null`. `reglage` à `true` : le panneau de réglage est ouvert sur cet écran. Un écran silencieux depuis six secondes n'est plus listé.
+
+### WebSocket /ws/projection
+Ce que doit montrer l'écran. Le serveur envoie l'état entier à la connexion, à chaque changement, et toutes les deux secondes même sans changement : `{ "fond": { "image": url | null, "fondu": secondes }, "surtitre": … }`. `image` à `null` : le noir. `fond` à `null` : rien n'a été demandé depuis le démarrage du serveur, l'écran garde ce qu'il montre.
+
+Pour une vidéo : `{ "fond": { "video": url, "fin": "garde" | "noir" | "boucle", "geste": str, "depuis": secondes, "fondu": secondes } }`. `geste` change à chaque demande, même pour la même vidéo : c'est ce qui la fait repartir. `depuis` : le temps écoulé depuis cette demande, pour qu'un écran qui vient de s'ouvrir la reprenne au bon endroit.
+
+Pour la caméra : `{ "fond": { "camera": true, "fondu": secondes } }`. Chaque écran ouvre celle de son ordinateur ; son image ne passe pas par le serveur.
+
+`surtitre` : `{ "liste": id | null, "n": int, "texte": str | null, "taille": nombre, "hauteur": nombre }`. `texte` à `null` : rien à afficher ; `""` : un surtitre laissé vide exprès. `surtitre` à `null` : rien n'a été demandé depuis le démarrage du serveur, l'écran garde le sien.
+
+L'écran répond à chaque message, et à chaque changement de son côté, par `{ "etat": str, "son": bool, "camera": str | null, "reglage": bool, "surtitre": { "liste": id, "n": int, "visible": bool } | null }`. `etat`, `son`, `camera` et `reglage` (ces deux derniers facultatifs) sont les valeurs de `GET /api/projection/ecrans`. `surtitre`, facultatif, est ce que l'écran affiche : un serveur qui vient de redémarrer y retrouve la place, et l'ignore dès qu'un surtitre a été demandé. Tout autre message est ignoré.
+
+### WebSocket /ws/projection/surtitres?vue={id}
+Ce que montre le widget de régie, envoyé au même rythme : `{ "liste": nom | null, "n": int, "total": int, "texte": str | null, "suivant": str | null }`. `suivant` à `null` : fin de la liste. `vue`, facultatif : tant qu'aucune liste n'est lancée, celle du projet de cette vue s'il n'en a qu'une. Cette connexion n'est pas comptée dans `GET /api/projection/ecrans`.
 
 ---
 
@@ -399,7 +452,7 @@ Détection réelle des ports série disponibles sur la machine (`serial.tools.li
 **Réponse 200** : `[str, ...]`
 
 ### POST /api/simu/import
-Valide un projet du simulateur lumière (pack `simu`) et le renvoie au format courant (`v: 2`). Corps : le JSON du projet tel qu'il est enregistré. Un fichier `v: 1` est migré : chaque mémoire (`cues`) reçoit un `id` (`t1`, `t2`…), et une mémoire qui reprend le nom d'une mémoire précédente reçoit `de` (l'`id` de celle-ci). Rien n'est enregistré.
+Valide un projet du simulateur lumière (pack `simu`) et le renvoie au format courant (`v: 2`). Corps : le JSON du projet tel qu'il est enregistré. Un fichier `v: 1` est migré : chaque mémoire (`cues`) reçoit un `id` (`t1`, `t2`…), et une mémoire qui reprend le nom d'une mémoire précédente reçoit `de` (l'`id` de celle-ci). Rien n'est enregistré. Le champ `modeles` d'un fichier sorti par **Exporter…** (les objets 3D importés) n'est pas accepté ici : la page le retire et envoie chaque objet par `POST …/modeles`.
 **Réponse 200** : le projet, format décrit dans `docs/packs/simu.md`.
 **422** si la version est inconnue, ou si un champ manque, est en trop ou hors bornes (`detail` nomme le premier, ex. `Projet invalide (fx.0.t) : …`).
 
@@ -436,7 +489,15 @@ L'image de référence de chaque mémoire qui en a une : la dernière envoyée a
 ### GET /api/simu/projets/{project_id}/rendus/{fichier}
 Le fichier gardé, avec son type (`image/png`, `application/pdf`…). **404** s'il n'existe pas.
 
-Le spectacle, ses versions et ses images sont aussi des objets du projet, de sortes `simu_show`, `simu_version` et `simu_render` : `GET /api/entities/simu_render?project_id=…` les liste (identifiant et nom seulement, jamais l'image).
+### POST /api/simu/projets/{project_id}/modeles?nom=Fauteuil
+Garde un objet 3D dans le projet. Corps : les octets du fichier `.glb`, 10 Mo au plus. Le même fichier envoyé deux fois n'est gardé qu'une fois. Seuls l'en-tête et la taille sont vérifiés ici ; c'est la page qui lit la forme et refuse un fichier qu'elle ne sait pas montrer.
+**Réponse 201** : `{ "hash": "8d91ff99…" }`, l'empreinte (SHA-256) à mettre dans le champ `m` d'un élément de type `modele`.
+**404** si le projet n'existe pas. **422** si ce n'est pas un `.glb` complet, ou s'il est trop lourd : rien n'est gardé.
+
+### GET /api/simu/projets/{project_id}/modeles/{hash}
+Le fichier `.glb` (`model/gltf-binary`). **404** s'il n'est pas dans ce projet.
+
+Le spectacle, ses versions et ses images sont aussi des objets du projet, de sortes `simu_show`, `simu_version` et `simu_render` (et `simu_modele` pour les objets 3D importés) : `GET /api/entities/simu_render?project_id=…` les liste (identifiant et nom seulement, jamais l'image).
 
 **Les salles** (`simu_salle`) n'appartiennent à aucun projet : elles passent par les routes génériques des entités, sans `project_id`. `GET /api/entities/simu_salle` rend chaque fiche entière : `{id, name, nom, W, D, H, sol, fond, fx, gu, roles}` (`fx` : les projecteurs, `gu` : les guirlandes, au format du spectacle mais sans `fixture_id` ; `gu` absent sur une fiche enregistrée avant les guirlandes ; `roles` : les rôles DMX par `id` de projecteur). `POST`, `PATCH` et `DELETE` comme pour toute entité ; une fiche invalide (sol inconnu, nom vide) est refusée en **400**. L'export d'un projet ne les emporte pas.
 

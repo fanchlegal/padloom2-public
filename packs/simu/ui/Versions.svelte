@@ -4,6 +4,7 @@
 	// les versions d'une vue.
 	import { simuApi, type Version } from '../api';
 	import type { Editor } from './editor.svelte';
+	import { openShowFile } from './exports';
 
 	let { ed }: { ed: Editor } = $props();
 
@@ -62,7 +63,7 @@
 			const f = file!.files?.[0];
 			file!.value = '';
 			if (!f) return;
-			const p = await simuApi.importProject(JSON.parse(await f.text()));
+			const p = await openShowFile(ed.pid, JSON.parse(await f.text()));
 			await ed.flush();
 			await simuApi.createVersion(ed.pid, 'avant import');
 			ed.replace(p);

@@ -98,6 +98,12 @@
 		r.touch();
 	});
 
+	// Les objets importés (`.glb`) du spectacle.
+	$effect(() => {
+		const id = pid;
+		if (renderer && P && id) renderer.need(P, (m) => simuApi.readModel(id, m)).catch(() => {}); // sans lui, le reste joue
+	});
+
 	// Le moteur dessine en 16:9 : l'image couvre l'écran, rognée sur le côté qui dépasse.
 	const fit = () => renderer?.fit(Math.max(innerWidth, (innerHeight * 16) / 9));
 

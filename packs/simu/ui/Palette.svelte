@@ -3,7 +3,9 @@
 	// personnages et décor absents de la mémoire choisie, projecteurs du projet que le plan ne
 	// montre pas encore. Un clic ajoute l'élément ; le
 	// glisser sur le plan ou la Vue 3D le pose au point lâché (`Editor.drop`).
+	import { simuApi } from '../api';
 	import { T } from '../engine/catalog';
+	import { MAX_BYTES, MODEL_SIZE, parseGlb, trueScale } from '../engine/glb';
 	import type { FixtureKind, ItemKind } from '../engine/types';
 	import { ITEMS, type Editor } from './editor.svelte';
 	import type { Patch } from './patch.svelte';
@@ -24,6 +26,7 @@
 	);
 	const stage = $derived(
 		Object.entries(ITEMS)
+			.filter(([k]) => k !== 'modele') // il lui faut un fichier : `importModel`
 			.map(([k, n]) => ({ label: n, add: () => ed.addItem(k as ItemKind) }))
 			.filter((x) => has(x.label))
 	);
@@ -36,6 +39,51 @@
 		ed.drag = add;
 	};
 	const drop = () => (ed.drag = null);
+
+	let file = $state<HTMLInputElement>();
+	let importing = $state(false);
+	/** Pourquoi le dernier import a été refusé, ou ce qu'il a laissé de côté. */
+	let refused = $state('');
+	let note = $state('');
+	/** Un `.glb` choisi : lu ici (rien ne part s'il est refusé), gardé dans le projet, posé. */
+	async function importModel() {
+		const f = file!.files?.[0],
+			pid = ed.pid;
+		file!.value = ''; // le même fichier doit pouvoir être choisi deux fois
+		refused = note = '';
+		if (!f) return;
+		importing = true;
+		try {
+			if (f.size > MAX_BYTES)
+				throw new Error(`Fichier trop lourd : ${MAX_BYTES / 1048576} Mo au plus.`);
+			const bytes = await f.arrayBuffer(),
+				{ colors, textured, size } = parseGlb(bytes),
+				s = trueScale(size),
+				n =
+					f.name
+						.replace(/\.glb$/i, '')
+						.replace(/[_\s]+/g, ' ')
+						.trim()
+						.slice(0, 40) || 'Objet';
+			const m = await simuApi.saveModel(pid, n, bytes);
+			if (pid !== ed.pid) return; // un autre projet s'est ouvert entre-temps
+			ed.addItem('modele', { n, m, s: s ?? 1, c1: colors[0], c2: colors[1] });
+			ed.commit();
+			const metres = (v: number) =>
+				v.toLocaleString('fr-FR', { maximumSignificantDigits: 2 }) + ' m';
+			note = [
+				s === null &&
+					`Sa taille dans le fichier (${metres(size)}) est invraisemblable : elle est ramenée à ${metres(MODEL_SIZE)}, règle-la à droite.`,
+				textured && 'Ses images (textures) sont ignorées : choisis sa couleur à droite.'
+			]
+				.filter(Boolean)
+				.join(' ');
+		} catch (e) {
+			refused = (e as Error).message;
+		} finally {
+			importing = false;
+		}
+	}
 
 	let adopting = $state(false);
 	/** Un univers DMX déclaré après coup : tout ce qui a été posé sans lui entre au patch. */
@@ -77,6 +125,20 @@
 			{/each}
 		</details>
 	{/if}
+	{#if has('Importer un objet 3D .glb')}
+		<button class="btn btn-secondary loose" disabled={importing} onclick={() => file?.click()}
+			>{importing ? 'Lecture…' : 'Importer un objet 3D…'}</button
+		>
+		{#if refused}<p class="told err" role="alert">{refused}</p>{/if}
+		{#if note}<p class="told" role="status">{note}</p>{/if}
+	{/if}
+	<input
+		bind:this={file}
+		type="file"
+		accept=".glb,model/gltf-binary"
+		hidden
+		onchange={importModel}
+	/>
 	{#if away.length}
 		<details open>
 			<summary>Personnages et décor</summary>
@@ -181,6 +243,14 @@
 	.loose {
 		margin: 6px 0;
 		font-size: 12px;
+	}
+	.told {
+		margin: 0 6px 8px;
+		font-size: 12px;
+		color: var(--text-secondary);
+	}
+	.err {
+		color: var(--red);
 	}
 	small {
 		margin-left: auto;

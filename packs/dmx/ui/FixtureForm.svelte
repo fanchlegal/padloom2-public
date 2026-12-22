@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Device } from '$lib/types';
 	import type { Fixture, FixtureProfile } from '../types';
+	import { STOCK_PROFILES } from './stock-profiles';
 
 	let {
 		fixture = null,
@@ -14,7 +15,8 @@
 		fixture?: Fixture | null;
 		devices: Device[];
 		existingCategories?: string[];
-		// Modèles de projecteurs : à la création, en choisir un pré-remplit les rôles.
+		// Modèles de l'utilisateur, proposés avec ceux livrés : à la création, en choisir un
+		// pré-remplit les rôles.
 		profiles?: FixtureProfile[];
 		onSaveProfile?: (data: {
 			name: string;
@@ -46,6 +48,7 @@
 		'blue',
 		'white',
 		'amber',
+		'uv',
 		'dimmer',
 		'strobe',
 		'mode',
@@ -57,13 +60,18 @@
 		Object.entries(fixture?.roles ?? {}).map(([role, offset]) => ({ role, offset }))
 	);
 	let profileId = $state<number | ''>('');
+	const isStock = $derived(profileId !== '' && profileId < 0);
+	let filledName = '';
+	let filledCategory = '';
 
 	function applyProfile() {
-		const profile = profiles.find((p) => p.id === profileId);
+		const profile = [...profiles, ...STOCK_PROFILES].find((p) => p.id === profileId);
 		if (!profile) return;
 		rows = Object.entries(profile.roles).map(([role, offset]) => ({ role, offset }));
-		if (!name.trim()) name = profile.name;
-		if (profile.category) category = profile.category;
+		// Un nom tapé à la main reste ; ce qu'un modèle essayé juste avant a rempli laisse la place.
+		if (!name.trim() || name === filledName) name = filledName = profile.name;
+		if (profile.category || category === filledCategory)
+			category = filledCategory = profile.category ?? '';
 	}
 
 	function buildRoles(): Record<string, number> {
@@ -92,16 +100,31 @@
 </script>
 
 <form class="fixture-form" onsubmit={(e) => (e.preventDefault(), submit())}>
-	{#if !fixture && profiles.length > 0}
+	{#snippet options(list: FixtureProfile[])}
+		{#each list as p (p.id)}
+			<option value={p.id}>
+				{p.name} ({p.channel_count}
+				{p.channel_count > 1 ? 'canaux' : 'canal'})
+			</option>
+		{/each}
+	{/snippet}
+	{#if !fixture}
 		<label class="field">
 			Modèle
 			<select bind:value={profileId} onchange={applyProfile}>
 				<option value="">— Aucun (rôles à la main) —</option>
-				{#each profiles as p (p.id)}
-					<option value={p.id}>{p.name} ({p.channel_count} canaux)</option>
-				{/each}
+				{#if profiles.length > 0}
+					<optgroup label="Mes modèles">{@render options(profiles)}</optgroup>
+				{/if}
+				<optgroup label="Livrés avec padloom2">{@render options(STOCK_PROFILES)}</optgroup>
 			</select>
 		</label>
+		{#if isStock}
+			<p class="hint">
+				L'ordre des canaux change d'un appareil à l'autre : compare les rôles ci-dessous au tableau
+				DMX de sa notice, et corrige les décalages si besoin.
+			</p>
+		{/if}
 	{/if}
 	<div class="row">
 		<input type="text" placeholder="Nom" bind:value={name} />

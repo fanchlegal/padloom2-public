@@ -89,7 +89,7 @@ class Placement(_Strict):
 
 class Item(_Strict):
     id: int
-    t: Literal["perso", "table", "chaise", "cube", "rhino"]
+    t: Literal["perso", "table", "chaise", "cube", "rhino", "modele"]
     n: str
     c1: Color
     c2: Color | None = None
@@ -97,6 +97,11 @@ class Item(_Strict):
     w: float | None = None
     h: float | None = None
     d: float | None = None
+    # `modele` : le fichier importé (empreinte de son contenu, `store.save_model`), et de combien
+    # de quarts de tour on l'a basculé pour le redresser (vers l'avant, sur le côté).
+    m: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")] | None = None
+    rx: Annotated[int, Field(ge=0, le=3)] | None = None
+    rz: Annotated[int, Field(ge=0, le=3)] | None = None
 
 
 class BulbLevels(_Strict):

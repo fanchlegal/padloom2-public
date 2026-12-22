@@ -51,6 +51,22 @@ export const simuApi = {
 			throw new Error((await res.json().catch(() => ({}))).detail ?? `Erreur ${res.status}`);
 		return (await res.json()) as { version: string; fichier: string };
 	},
+	/** Garde un `.glb` dans le projet ; rend l'empreinte qui le désigne (`Item.m`). */
+	saveModel: async (pid: number, nom: string, bytes: ArrayBuffer) => {
+		const res = await fetch(`${showUrl(pid)}/modeles?nom=${encodeURIComponent(nom)}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'model/gltf-binary' },
+			body: bytes
+		});
+		if (!res.ok)
+			throw new Error((await res.json().catch(() => ({}))).detail ?? `Erreur ${res.status}`);
+		return ((await res.json()) as { hash: string }).hash;
+	},
+	readModel: async (pid: number, hash: string) => {
+		const res = await fetch(`${showUrl(pid)}/modeles/${hash}`);
+		if (!res.ok) throw new Error('Un objet importé est introuvable dans ce projet.');
+		return res.arrayBuffer();
+	},
 	/** `{id du tableau: fichier}` : l'image de référence de chaque tableau qui en a une. */
 	references: (pid: number) => request<Record<string, string>>(`${showUrl(pid)}/references`),
 	renderUrl: (pid: number, fichier: string) =>

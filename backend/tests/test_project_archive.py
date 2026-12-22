@@ -117,6 +117,31 @@ def test_export_then_import_recreates_the_project_with_rewritten_references(clie
     assert again["name"] == "Spectacle (import 2)"
 
 
+def test_import_empties_references_when_the_project_has_no_object_of_that_kind_left(client, monkeypatch, tmp_path):
+    """BUG-094 : l'archive ne contient plus AUCUNE mémoire ni aucun projecteur, alors que des blocs et
+    des widgets en citent encore. Ni refus de tout le projet, ni ancien numéro gardé : il pourrait
+    désigner l'objet d'un autre projet."""
+    monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
+    ids = _build_project(client)
+    for kind in ("scene", "fixture"):
+        assert client.delete(f"/api/entities/{kind}/{ids[kind]}").status_code == 204
+
+    result = _import(client, client.get(f"/api/projects/{ids['project']}/export").content)
+    assert result.status_code == 201, result.text
+    body = result.json()
+    new = body["project_id"]
+    [view] = client.get(f"/api/views?project_id={new}").json()
+    [widget] = client.get(f"/api/views/{view['id']}").json()["widgets"]
+    assert widget["style"] == {"label": "Go", "fixture_id": None}
+    nodes = {n["id"]: n["data"] for n in client.get(f"/api/widgets/{widget['id']}/block-flow").json()["graph_data"]["nodes"]}
+    assert nodes["a"]["scene_id"] is None and nodes["c"]["fixture_ids"] == []
+    [sequence] = client.get(f"/api/sequences?project_id={new}").json()
+    assert sequence["blocks"][0]["config"]["scene_id"] is None
+    assert nodes["b"]["sequence_id"] == sequence["id"]  # le reste est toujours réécrit
+    assert any(f"scene {ids['scene']} absente" in w for w in body["warnings"])
+    assert any(f"fixture_id » : référence {ids['fixture']} absente" in w for w in body["warnings"])
+
+
 def test_import_renames_a_sound_that_already_exists_with_other_content(client, monkeypatch, tmp_path):
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path / "source")
     (tmp_path / "source").mkdir()

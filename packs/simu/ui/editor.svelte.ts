@@ -14,6 +14,7 @@ import type {
 	Fixture,
 	FixtureKind,
 	Garland,
+	Item,
 	ItemKind,
 	Project
 } from '../engine/types';
@@ -66,7 +67,8 @@ export const ITEMS: Record<ItemKind, string> = {
 	table: 'Table',
 	chaise: 'Chaise',
 	cube: 'Praticable',
-	rhino: 'Tête de rhinocéros'
+	rhino: 'Tête de rhinocéros',
+	modele: 'Objet importé'
 };
 
 /** Circuits occupés par un projecteur : l'intensité, ou R, V, B pour un PAR LED. */
@@ -309,15 +311,17 @@ export class Editor {
 		return id;
 	}
 
-	/** Un élément neuf, visible dans la mémoire choisie seulement ; choisi. */
-	addItem(t: ItemKind): void {
+	/** Un élément neuf, visible dans la mémoire choisie seulement ; choisi. `more` : ce qui est
+	 * propre à un objet importé (nom, couleurs, modèle). */
+	addItem(t: ItemKind, more: Partial<Item> = {}): void {
 		const id = nid(this.P.it);
 		this.P.it.push({
 			id,
 			t,
 			n: ITEMS[t] + ' ' + id,
 			c1: t == 'perso' ? '#5f7a6a' : '#8a8378',
-			c2: '#33333a'
+			c2: '#33333a',
+			...more
 		});
 		for (const q of this.P.cues)
 			q.pl[id] = { x: 0, y: 0, z: -1.2, r: 0, on: q === this.C ? 1 : 0, p: 'debout' };

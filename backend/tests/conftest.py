@@ -8,6 +8,7 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from packs.midi import dispatch as midi_dispatch
 from packs.osc import input as osc_input
+from packs.sauvegarde import loop as sauvegarde_loop
 from packs.simu import live as simu_live
 from packs.scheduler import loop as scheduler_loop
 import models  # noqa: F401  (peuple SQLModel.metadata)
@@ -40,6 +41,7 @@ def client(monkeypatch):
     monkeypatch.setattr(simu_live, "OSC_PORT", 0)
     monkeypatch.setattr(osc_input, "_engine", engine)
     monkeypatch.setattr(scheduler_loop, "_engine", engine)  # jamais les vrais flows de la base en marche
+    monkeypatch.setattr(sauvegarde_loop, "_database", lambda: None)  # ne copie pas la vraie base
     monkeypatch.setattr(db, "upgrade", lambda: None)  # le lifespan migrerait la vraie base
 
     @event.listens_for(engine, "connect")

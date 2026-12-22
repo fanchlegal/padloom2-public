@@ -6,7 +6,7 @@
 	import { simuApi } from '../api';
 	import type { Camera, Cue } from '../engine/types';
 	import { cueLabel, groups, type Editor } from './editor.svelte';
-	import { dmx, give, pdf, sheet, slug, toBlob } from './exports';
+	import { dmx, give, pdf, sheet, showFile, slug, toBlob } from './exports';
 
 	type Shoot = (
 		c: Cue,
@@ -86,9 +86,14 @@
 	async function run() {
 		error = '';
 		if (what === 'show' || what === 'dmx') {
-			if (what === 'show') give(slug(ed.P.nom) + '.json', json(ed.P));
-			else give(slug(ed.P.nom) + '-dmx.json', json(dmx(ed.P, chosen())));
-			return dialog?.close();
+			try {
+				if (what === 'show') give(slug(ed.P.nom) + '.json', json(await showFile(ed.pid, ed.P)));
+				else give(slug(ed.P.nom) + '-dmx.json', json(dmx(ed.P, chosen())));
+				dialog?.close();
+			} catch (e) {
+				error = (e as Error).message;
+			}
+			return;
 		}
 		const cues = chosen(),
 			cam = views[view][1];

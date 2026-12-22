@@ -8,6 +8,7 @@
 // pour adoucir les ombres ; enfin halo, exposition et conversion des couleurs.
 
 import { BACK, BC, FLOOR, T } from './catalog';
+import { parseGlb } from './glb';
 import { fbo, prog, tex, type Prog, type Uniforms } from './gpu';
 import { resolve, type Levels } from './levels';
 import { Scene, bulbPos, type Obj } from './scene';
@@ -29,7 +30,7 @@ import {
 	type Mat
 } from './math';
 import { SH } from './shaders';
-import type { Camera, Cue, Project, Vec3 } from './types';
+import type { Camera, Cue, Item, Project, Vec3 } from './types';
 
 export type { Levels };
 
@@ -107,6 +108,8 @@ export class Renderer {
 	private hold = 0;
 	private changed = 0;
 	private blank = true;
+	/** Modèles importés, par empreinte : en route, ou déjà sur la carte. */
+	private models = new Map<string, Promise<void>>();
 
 	constructor(private cv: HTMLCanvasElement) {
 		const gl = cv.getContext('webgl2', {
@@ -157,6 +160,26 @@ export class Renderer {
 		this.dirty = true;
 	}
 
+	/** Charge les modèles importés que `P` cite et qu'on n'a pas encore ; `get` rend le fichier
+	 * d'une empreinte. Ils apparaissent à l'image en arrivant ; rejette si l'un manque. */
+	async need(P: Project, get: (m: string) => Promise<ArrayBuffer>): Promise<void> {
+		for (const { m } of P.it)
+			if (m && !this.models.has(m))
+				this.models.set(
+					m,
+					get(m).then((b) => {
+						this.scene.model(m, parseGlb(b));
+						this.dirty = true;
+					})
+				);
+		await Promise.all(this.models.values());
+	}
+
+	/** Où toucher un élément en Vue 3D, au-dessus de sa place (`Scene.mid`). */
+	mid(i: Item): number {
+		return this.scene.mid(i);
+	}
+
 	/** Ajuste la définition à la largeur affichée (pixels CSS). */
 	fit(cssWidth: number): void {
 		this.cssW = cssWidth;
@@ -193,6 +216,7 @@ export class Renderer {
 		onp?: (p: number) => void,
 		cam: Camera = this.P.cam
 	): Promise<string> {
+		await Promise.allSettled(this.models.values()); // une image exportée a tous ses objets
 		this.busy = true;
 		const o: [number, number] = [this.RW, this.RH];
 		this.size(W, Math.round((W * 9) / 16));

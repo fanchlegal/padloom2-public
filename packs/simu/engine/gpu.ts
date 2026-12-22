@@ -1,7 +1,7 @@
 // Outils WebGL2 : programmes, maillages envoyés à la carte, textures, cibles de rendu.
 
-import type { Mesh } from './mesh';
-
+/** Un maillage à envoyer : fabriqué ici (`Mesh`) ou lu dans un fichier (`glb.ts`). */
+export type Shape = Record<'p' | 'n' | 'w' | 'i', ArrayLike<number>>;
 export type Uniforms = Record<string, WebGLUniformLocation | null>;
 export interface Prog {
 	p: WebGLProgram;
@@ -39,7 +39,7 @@ export function prog(gl: WebGL2RenderingContext, [v, f]: [string, string]): Prog
 }
 
 /** Envoie un maillage à la carte : positions (0), normales (1), poids de matière (2). */
-export function upload(gl: WebGL2RenderingContext, m: Mesh): GpuMesh {
+export function upload(gl: WebGL2RenderingContext, m: Shape): GpuMesh {
 	const a = gl.createVertexArray(),
 		bf: WebGLBuffer[] = [];
 	gl.bindVertexArray(a);

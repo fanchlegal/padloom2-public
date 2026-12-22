@@ -97,6 +97,20 @@ def get_render(project_id: int, fichier: str, session: Session = Depends(get_ses
     return Response(data, media_type=media)
 
 
+@router.post("/projets/{project_id}/modeles", status_code=201)
+async def save_model(project_id: int, nom: str, request: Request, session: Session = Depends(get_session)) -> dict:
+    """Corps : les octets du `.glb` ; `nom` : le nom affiché. Rend l'empreinte qui le désigne."""
+    return {"hash": _call(store.save_model, session, project_id, nom, await request.body())}
+
+
+@router.get("/projets/{project_id}/modeles/{empreinte}")
+def get_model(project_id: int, empreinte: str, session: Session = Depends(get_session)) -> Response:
+    data = _call(store.read_model, session, project_id, empreinte)
+    # L'adresse nomme le contenu : il ne changera jamais.
+    headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+    return Response(data, media_type="model/gltf-binary", headers=headers)
+
+
 # Sous `/ws` et pas `/api` : c'est là que le serveur de dev relaie les WebSocket.
 live_router = APIRouter(tags=["simu"])
 

@@ -1,6 +1,6 @@
 [project]
 name = "padloom2"
-version = "2.13.0"
+version = "2.14.0"
 description = "Régie de spectacle : vues tactiles, blocs, lumière, son, MIDI, DMX"
 requires-python = ">=3.12"
 license = "LGPL-3.0-or-later"
@@ -56,7 +56,7 @@ authors = [{name = "François Le Gal"}]
 
 [tool.briefcase.app.padloom2-app]
 formal_name = "padloom2"
-url = "https://padloom2.to-doo.fr"
+url = "https://padloom.fr"
 long_description = """Régie de spectacle à piloter depuis un navigateur ou une tablette :
 vues tactiles, blocs, lumière DMX, son, MIDI, OSC."""  # exigée par le .deb
 sources = ["deploy/app/padloom2_app"]

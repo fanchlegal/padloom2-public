@@ -1,5 +1,5 @@
 # Installeurs à double-cliquer (DEC-149) : .dmg Apple Silicon et Intel, .msi, .deb.
-# Briefcase, non signés. Les fichiers sont attachés au run ; deploy/publish.sh les récupère.
+# Briefcase, non signés. Les fichiers sont attachés au run, à récupérer pendant 14 jours.
 name: installeurs
 
 on:
@@ -17,6 +17,7 @@ defaults:
 
 jobs:
   sources:
+    if: ${{ !github.event.repository.private }}  # une minute macOS en vaut 10 dans un dépôt privé
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -26,10 +27,8 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      # Les sources distribuées : ici, l'export de deploy/public.mjs ; dans le dépôt public, tout.
       - run: |
-          if [[ -f deploy/public.mjs ]]; then node deploy/public.mjs src
-          else mkdir src && git archive HEAD | tar -x -C src; fi
+          mkdir src && git archive HEAD | tar -x -C src
           (cd src/frontend && npm ci && npm run build && rm -rf node_modules)
           tar -czf src.tgz -C src .
       - uses: actions/upload-artifact@v7
@@ -49,7 +48,7 @@ jobs:
           - { os: windows-2022, cible: windows, suffixe: windows.msi, sortie: "*.msi" }
           - { os: ubuntu-24.04, cible: linux system, suffixe: linux-amd64.deb, sortie: "*.deb" }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30  # une minute macOS en vaut 10 tant que le dépôt est privé
+    timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -87,4 +86,4 @@ jobs:
           name: ${{ matrix.suffixe }}
           path: out/*
           compression-level: 0  # déjà compressés
-          retention-days: 14  # le stockage d'artefacts d'un dépôt privé est limité à 500 Mo
+          retention-days: 14

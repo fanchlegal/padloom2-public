@@ -147,7 +147,12 @@
 	{/if}
 {/snippet}
 
-<div class="scale-wrapper" bind:clientWidth={availWidth} bind:clientHeight={availHeight}>
+<div
+	class="scale-wrapper"
+	class:shrunk={scale < 1}
+	bind:clientWidth={availWidth}
+	bind:clientHeight={availHeight}
+>
 	{#if mode === 'free'}
 		<!-- Les widgets sont dans l'ordre de création : le dernier posé passe devant. -->
 		<div
@@ -204,6 +209,14 @@
 		width: 100%;
 		height: 100%;
 		display: flex;
+		/* `safe` : ce qui dépasse déborde en bas et à droite, où on peut défiler. Centré, le haut et la
+		   gauche seraient hors d'atteinte (BUG-092). */
+		align-items: safe center;
+		justify-content: safe center;
+	}
+	/* Réduite par `scale`, la surface tient à l'écran mais garde sa taille d'origine dans la page :
+	   elle « dépasse » sans dépasser, et se réduit autour de son centre. Ne pas la décaler. */
+	.scale-wrapper.shrunk {
 		align-items: center;
 		justify-content: center;
 	}

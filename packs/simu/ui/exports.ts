@@ -1,6 +1,8 @@
 // Ce qui sort du simulateur : planche image d'un tableau, PDF de la série, niveaux DMX.
 // Repris du prototype ; la planche porte en plus la mention « intention ».
 
+import { simuApi } from '../api';
+import { parseGlb } from '../engine/glb';
 import type { Project, Cue } from '../engine/types';
 import { cueLabel } from './editor.svelte';
 
@@ -125,6 +127,44 @@ export function dmx(P: Project, cues: Cue[]) {
 			return { nom: c.n, variante: c.v, fondu: c.fd, niveaux: d };
 		})
 	};
+}
+
+/** Le fichier `.json` du spectacle : le document et, sous `modeles`, les objets importés qu'il
+ * montre (`{empreinte: {nom, b64}}`), pour qu'il se rouvre seul dans un autre projet. */
+export async function showFile(pid: number, P: Project) {
+	const modeles: Record<string, { nom: string; b64: string }> = {};
+	for (const i of P.it) {
+		if (!i.m || modeles[i.m]) continue;
+		const bytes = new Uint8Array(await simuApi.readModel(pid, i.m));
+		let s = '';
+		// Par morceaux : `fromCharCode` ne prend pas des millions d'arguments.
+		for (let k = 0; k < bytes.length; k += 32768)
+			s += String.fromCharCode(...bytes.subarray(k, k + 32768));
+		modeles[i.m] = { nom: i.n, b64: btoa(s) };
+	}
+	return Object.keys(modeles).length ? { ...P, modeles } : P;
+}
+
+/** Relit un fichier `.json` de spectacle : le valide, range ses objets importés dans le projet
+ * `pid`, et rend le spectacle. Un objet illisible refuse tout, avant de rien ranger. */
+export async function openShowFile(pid: number, doc: unknown): Promise<Project> {
+	const { modeles, ...show } = Object(doc) as {
+		modeles?: Record<string, { nom: string; b64: string }>;
+	};
+	const P = await simuApi.importProject(modeles ? show : doc);
+	const files = Object.entries(modeles ?? {}).map(([hash, { nom, b64 }]) => {
+		try {
+			const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+			parseGlb(bytes);
+			return { hash, nom, bytes };
+		} catch (e) {
+			throw new Error(`L’objet importé « ${nom} » de ce fichier est illisible.`, { cause: e });
+		}
+	});
+	for (const f of files)
+		if ((await simuApi.saveModel(pid, f.nom, f.bytes)) !== f.hash)
+			throw new Error(`L’objet importé « ${f.nom} » de ce fichier a été modifié.`);
+	return P;
 }
 
 export const toBlob = (k: HTMLCanvasElement, type: string, q?: number): Promise<Blob> =>

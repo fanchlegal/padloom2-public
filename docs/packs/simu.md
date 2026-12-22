@@ -10,9 +10,9 @@ envoie.
 | | |
 |---|---|
 | Pages | `/p/simu` (menu *Construire → Simulateur*) ; `/p/salles` (menu *Déclarer → Salles*) ; `/p/simu/direct` (la page Direct, ouverte par **Direct ↗**, sans entrée de menu) |
-| Routes | `/api/simu/*` : import, exemple, le spectacle de chaque projet, ses versions et ses rendus ; `/ws/simu`, le direct (`docs/api.md`) |
+| Routes | `/api/simu/*` : import, exemple, le spectacle de chaque projet, ses versions, ses rendus et ses objets 3D ; `/ws/simu`, le direct (`docs/api.md`) |
 | Écoutes | Art-Net (UDP 6454) et OSC (UDP 9001), sur `127.0.0.1` seulement ; réglables par `SIMU_ARTNET_PORT` et `SIMU_OSC_PORT` (`0` coupe l'écoute) |
-| Types d'objets | `simu_show` (le spectacle), `simu_version` (une version gardée), `simu_render` (une image ou un PDF envoyé) — rangés dans le projet, sans page à eux ; `simu_salle` (une fiche de salle) — hors projet, commune à tous |
+| Types d'objets | `simu_show` (le spectacle), `simu_version` (une version gardée), `simu_render` (une image ou un PDF envoyé), `simu_modele` (un objet 3D importé) — rangés dans le projet, sans page à eux ; `simu_salle` (une fiche de salle) — hors projet, commune à tous |
 | Blocs, widgets, périphériques | aucun |
 | Ce qu'il emprunte | les projecteurs du projet (`fixture`), ses mémoires (`scene`) et ses univers DMX, lus et écrits comme par n'importe quelle page ; sans le pack `dmx`, la liaison ne se fait pas et la page le signale |
 
@@ -59,6 +59,8 @@ détail des gestes est dans le guide (*Le simulateur lumière*).
   plan, glisser le vide le déplace ; molette, pincement ou **− +** zooment ; **Tout voir**
   recadre. Le plan montre une pastille par ampoule de guirlande ; la guirlande choisie y a deux
   ronds, un par bout, qu'on glisse séparément pour l'allonger ou la raccourcir.
+- **Importer un objet 3D…**, dans la palette, ajoute un personnage, un meuble ou un décor à partir
+  d'un fichier `.glb` (voir *Les objets importés*, plus bas).
 - Le **×** de la mémoire choisie, dans la rangée, la supprime avec ses variantes (il en reste
   toujours au moins une).
 - Tout s'enregistre tout seul, dans le projet ouvert ; **Annuler** / **Rétablir** (⌘Z,
@@ -161,10 +163,11 @@ Tout ce que le simulateur garde est un objet du projet :
 | `simu_show` | un par projet | l'état courant du spectacle (le fichier décrit plus bas) |
 | `simu_version` | une par version gardée | sa date (`20261219-145717`, son identifiant), son nom, une copie du spectacle |
 | `simu_render` | une par image ou PDF envoyé | le nom du fichier, la version d'où il vient, le fichier lui-même ; pour une image de référence, la mémoire dont c'est la référence |
+| `simu_modele` | une par objet 3D importé | son nom, le fichier `.glb` lui-même et son empreinte (`hash`, le SHA-256 de son contenu) ; le même fichier importé deux fois n'est gardé qu'une fois |
 
 | | |
 |---|---|
-| Exporter le projet | emporte le spectacle, toutes ses versions et toutes ses images, dans le même fichier |
+| Exporter le projet | emporte le spectacle, toutes ses versions, toutes ses images et ses objets importés, dans le même fichier |
 | L'importer ailleurs | rouvre le simulateur à l'identique, sous le nouveau projet |
 | Renommer une version | change son nom, pas sa date : ses images restent avec elle, et le nom part avec l'export |
 | Revenir à une version | l'état d'avant est d'abord gardé en version (« avant retour à … ») |
@@ -172,7 +175,8 @@ Tout ce que le simulateur garde est un objet du projet :
 | Un export d'image | se range avec la dernière version si rien n'a changé depuis, sinon avec une version « envoi » créée pour lui |
 
 Les images voyagent dans le fichier d'export du projet : chaque PDF ou image envoyé l'alourdit
-d'autant (une image 1920 × 1080 pèse 2 à 3 Mo).
+d'autant (une image 1920 × 1080 pèse 2 à 3 Mo). Un objet importé aussi : son fichier reste dans le projet
+même si l'élément est supprimé, car une version ou **Annuler** peut encore le demander.
 
 L'image se calcule par étapes : elle est d'abord un peu granuleuse, puis s'adoucit en une
 seconde environ, et **le calcul s'arrête** une fois l'image stable. Si l'image ralentit, sa
@@ -180,6 +184,26 @@ définition baisse d'elle-même plutôt que sa fluidité.
 
 Il faut un navigateur qui sache faire de la 3D (WebGL 2) : un Chrome, un Safari ou un Firefox
 récents. Sinon la page le dit.
+
+## Les objets importés
+
+Un fichier `.glb` est un objet 3D enregistré par un logiciel de dessin 3D ou téléchargé d'une
+bibliothèque de modèles (glTF 2.0, version « tout en un fichier »).
+
+| | |
+|---|---|
+| Ce qui est lu | la forme, et les couleurs unies des matières : quatre au plus par objet, les plus étendues ; les autres prennent la plus proche |
+| Ce qui est ignoré | les images collées sur l'objet (textures), la transparence, les animations. Un objet dont l'aspect vient d'une image arrive en gris, et la palette le dit ; un personnage animé est pris dans sa pose de départ |
+| À l'arrivée | centré, posé au sol, à la taille écrite dans le fichier (un `.glb` compte en mètres). Si sa plus grande dimension fait moins de 5 cm ou plus de 20 m, elle est ramenée à 1,7 m, et la palette le dit |
+| Se règle ensuite | nom, une ou deux couleurs (les deux plus étendues), **Taille** (la plus grande dimension, de 5 cm à 20 m), **Basculer** et **Pencher** (un quart de tour vers l'avant ou sur le côté, pour redresser un objet couché) ; place et orientation par mémoire, comme tout élément |
+| Refusé, avec la raison | un fichier abîmé ou d'un autre format, plus de 10 Mo, plus de 200 000 triangles, aucune forme, une forme compressée (Draco, Meshopt) ou rangée dans un autre fichier. Rien n'est alors enregistré |
+
+L'objet reçoit la lumière et porte une ombre comme les autres éléments. Sur le plan, c'est un
+carré de taille fixe, comme un praticable.
+
+Le nombre de triangles pèse peu sur la fluidité : sur un Mac mini M1, une image de 1440 × 810 avec
+dix projecteurs allumés se calcule en 18 ms sans objet importé, en 21 ms avec huit objets de
+92 000 triangles.
 
 ## Les salles
 
@@ -217,7 +241,8 @@ Un projet est un seul fichier JSON. Les noms de champs sont courts :
 | `cam` | cadrage des images : angle (`az`), hauteur de vue (`el`), distance (`d`), hauteur visée (`ty`) |
 | `fx` | projecteurs : type (`pc`, `par`, `dec`, `led`), accroche `x y z`, visée `tx ty tz`, ouverture `a` en degrés, gélatine Lee `g`, adresse DMX `ad`, netteté `net`, couteaux `c`, rotation `rot`, projecteur du projet `fixture_id` (absent : hors patch ; présent, `ad` n'est que le reflet de son adresse) |
 | `gu` | guirlandes : deux points d'accroche, flèche `fl`, nombre d'ampoules `nb`, couleur de chaque ampoule quand la mémoire n'en donne pas `c`, première adresse `ad`, projecteur du projet `fixture_id` (comme pour `fx`). L'ancien champ `rgb` est encore lu, sans effet : toute guirlande est en R, V, B par ampoule |
-| `it` | personnages et décor : type (`perso`, `table`, `chaise`, `cube`, `rhino`), nom, couleurs |
+| `it` | personnages et décor : type (`perso`, `table`, `chaise`, `cube`, `rhino`, `modele`), nom, couleurs, taille `s` ; pour un objet importé (`modele`), l'empreinte de son fichier `m` et ses quarts de tour `rx` (vers l'avant) et `rz` (sur le côté), de 0 à 3 |
+| `modeles` | seulement dans le fichier sorti par **Exporter… → Le spectacle** : les objets importés, `{empreinte: {nom, b64}}` ; à l'import, ils sont rangés dans le projet et ce champ disparaît |
 | `cues` | les mémoires (voir ci-dessous ; le champ garde ce nom) |
 
 L'accroche, la visée et la gélatine sont communes à toutes les mémoires, comme au montage. Une

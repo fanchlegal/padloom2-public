@@ -2,10 +2,11 @@
 // d'un tableau (personnages, décor, corps des projecteurs) prêts à dessiner.
 
 import { BACK, FLOOR, POSE } from './catalog';
+import type { Model } from './glb';
 import { upload, type GpuMesh } from './gpu';
-import { basis, lin, mad, place, type Mat } from './math';
+import { basis, lin, mad, mul, place, type Mat } from './math';
 import { Mesh, chairMesh, fixtureMesh, personMesh, rhino, tableMesh } from './mesh';
-import type { Cue, Garland, Pose, Project, Vec3 } from './types';
+import type { Cue, Garland, Item, Pose, Project, Vec3 } from './types';
 
 /** Un objet à dessiner : maillage, matrice, quatre couleurs de matière, rugosité, sorte de surface. */
 export interface Obj {
@@ -31,6 +32,8 @@ export const bulbPos = (g: Garland): Vec3[] =>
 export class Scene {
 	/** Maillages sur la carte, par nom : formes fixes, plateau (`sol`, `back`…), guirlandes (`w<id>`). */
 	G: Record<string, GpuMesh> = {};
+	/** Ce que le maillage d'un modèle importé (`m_<empreinte>`) ne dit pas. */
+	private models: Record<string, Pick<Model, 'dim' | 'colors'>> = {};
 	/** Tableau de sommets vide, pour les passes plein écran. */
 	readonly empty: WebGLVertexArrayObject;
 
@@ -46,6 +49,37 @@ export class Scene {
 		G.fix = up(fixtureMesh());
 		for (const p in POSE) G['p_' + p] = up(personMesh(p as Pose));
 		G.rhino = up(rhino());
+	}
+
+	/** Met un modèle importé sur la carte. ponytail: gardé jusqu'à la fermeture de la page, même
+	 * si son dernier élément est supprimé (*Annuler* peut le rendre). */
+	model(m: string, d: Model): void {
+		this.G['m_' + m] = upload(this.gl, d);
+		this.models[m] = { dim: d.dim, colors: d.colors };
+	}
+
+	/** Un modèle basculé de ses quarts de tour (z puis x) : cette rotation, et la hauteur qu'il
+	 * prend alors debout. */
+	private stand(i: Item): { R: Mat; h: number } {
+		const turn = (n = 0) =>
+				[
+					[1, 0],
+					[0, 1],
+					[-1, 0],
+					[0, -1]
+				][n & 3],
+			[a, b] = turn(i.rx),
+			[c, s] = turn(i.rz),
+			d = this.models[i.m!].dim;
+		return {
+			R: new Float32Array([c, a * s, b * s, 0, -s, a * c, b * c, 0, 0, -b, a, 0, 0, 0, 0, 1]),
+			h: (Math.abs(a * s) * d[0] + Math.abs(a * c) * d[1] + Math.abs(b) * d[2]) * (i.s || 1)
+		};
+	}
+
+	/** Hauteur, au-dessus de sa place, du point où l'on touche un élément en Vue 3D. */
+	mid(i: Item): number {
+		return i.t == 'perso' ? 0.9 : i.m && this.models[i.m] ? this.stand(i).h / 2 : 0.5;
 	}
 
 	/** Construit le plateau d'un projet (dimensions, fond) et ses guirlandes. */
@@ -135,6 +169,20 @@ export class Scene {
 		for (const i of P.it) {
 			const p = c.pl[i.id];
 			if (!p?.on) continue;
+			if (i.t == 'modele') {
+				const d = this.models[i.m!];
+				if (!d) continue; // pas encore chargé
+				const { R, h } = this.stand(i),
+					[, b, ...rest] = d.colors;
+				o.push({
+					m: G['m_' + i.m],
+					M: mul(place(p.x, p.y + h / 2, p.z, p.r, i.s || 1), R),
+					c: k(i.c1, i.c2 ?? b ?? i.c1, ...rest),
+					r: 0.65,
+					t: 2 // éclairé des deux côtés : un drap ou une feuille n'a pas d'épaisseur
+				});
+				continue;
+			}
 			let M = place(p.x, p.y, p.z, p.r, i.s || 1);
 			if (i.t == 'cube') {
 				M = place(p.x, p.y, p.z, p.r);

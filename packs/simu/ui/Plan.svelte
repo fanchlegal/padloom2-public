@@ -100,7 +100,8 @@
 	/** Zones de prise, à la taille du symbole (unités du plan). */
 	const FR = { dec: 18, led: 15, par: 14, pc: 16 };
 	const END = 18; // bout d'une guirlande
-	const R = (t: string) => (t == 'perso' ? 13 : t == 'rhino' ? 22 : t == 'table' ? 18 : 11);
+	const R = (t: string) =>
+		t == 'perso' ? 13 : t == 'rhino' ? 22 : t == 'table' || t == 'modele' ? 18 : 11;
 	const r2 = (n: number) => Math.round(n * 100) / 100;
 
 	/** Le point du plan sous le pointeur, en unités du plan. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { PageProps } from '$lib/pages/registry';
 
 	// Page de pack : reçoit ses paramètres de route du registre, aucun ici.
@@ -7,6 +8,7 @@
 	import { projectStore } from '$lib/project-store.svelte';
 	import type { Device } from '$lib/types';
 	import type { Fixture, FixtureProfile } from '../../types';
+	import PatchSheet from './PatchSheet.svelte';
 	import FixtureForm from '$packs/dmx/ui/FixtureForm.svelte';
 
 	const UNCATEGORIZED = 'Sans catégorie';
@@ -38,6 +40,20 @@
 	$effect(() => {
 		if (projectStore.currentProjectId) refresh(projectStore.currentProjectId);
 	});
+
+	const projectName = $derived(
+		projectStore.projects.find((p) => p.id === projectStore.currentProjectId)?.name ?? ''
+	);
+
+	// Relit d'abord : le simulateur, ou un autre écran, a pu changer une adresse depuis l'ouverture.
+	async function print() {
+		if (!projectStore.currentProjectId) return;
+		error = null;
+		await refresh(projectStore.currentProjectId);
+		if (error) return;
+		await tick();
+		window.print();
+	}
 
 	function deviceName(deviceId: number): string {
 		return devices.find((d) => d.id === deviceId)?.name ?? `#${deviceId}`;
@@ -174,6 +190,10 @@
 	<title>Projecteurs — padloom2</title>
 </svelte:head>
 
+{#if fixtures.length > 0}
+	<PatchSheet project={projectName} {fixtures} {deviceName} />
+{/if}
+
 <div class="page">
 	<div class="page-header">
 		<div>
@@ -192,6 +212,12 @@
 				>
 				<input type="text" placeholder="Rechercher un projecteur…" bind:value={search} />
 			</div>
+			<button
+				type="button"
+				class="btn btn-secondary"
+				disabled={fixtures.length === 0}
+				onclick={print}>Imprimer</button
+			>
 			<button type="button" class="btn btn-primary" onclick={() => (creating = true)}>
 				<svg width="13" height="13" viewBox="0 0 13 13" fill="none"
 					><path
@@ -302,7 +328,7 @@
 	{/each}
 	{#if profiles.length > 0}
 		<details>
-			<summary>Modèles de projecteurs <span class="count">{profiles.length}</span></summary>
+			<summary>Mes modèles de projecteurs <span class="count">{profiles.length}</span></summary>
 			<ul class="profiles">
 				{#each profiles as profile (profile.id)}
 					<li>

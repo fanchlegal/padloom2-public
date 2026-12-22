@@ -25,6 +25,17 @@ Tout est dans `packs/dmx/` — backend et frontend du même pack dans le même d
 (`10.0.0.5, 127.0.0.1`) ; chacune reçoit le même paquet. Chaque univers déjà envoyé est renvoyé
 toutes les secondes, même sans changement, tant que padloom2 tourne.
 
+**Modèles de projecteur** : le champ « Modèle » de `/p/fixtures` propose les entités
+`fixture_profile` de l'utilisateur (« Mes modèles ») et treize modèles livrés, du gradateur au PAR LED
+six couleurs (« Livrés avec padloom2 »). Ces derniers sont dans `ui/stock-profiles.ts`, une ligne par
+modèle, les rôles dans l'ordre des canaux. Ils ne sont pas des entités : l'API et
+`/entities/fixture_profile` ne les montrent pas, et rien n'est écrit dans la base.
+
+**Feuille d'accroche** : *Imprimer*, sur `/p/fixtures`, sort le patch du projet trié par périphérique
+puis par adresse, et signale les projecteurs du même périphérique dont les canaux se chevauchent. Les
+canaux occupés vont du canal de base au plus grand décalage de rôle. Tri et chevauchements sont dans
+`pages/fixtures/patch-sheet.ts`.
+
 **Supprimer `packs/dmx/` retire tout ça proprement** : le noyau ne le nomme nulle part
 (`python3 .dev/check_core_is_generic.py`).
 

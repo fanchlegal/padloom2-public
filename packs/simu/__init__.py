@@ -18,7 +18,7 @@ def _validate_show(_session, data: dict) -> dict:
 
 
 def setup(app) -> None:
-    for kind, label in ((store.SHOW, "Spectacle du simulateur"), (store.VERSION, "Versions du simulateur"), (store.RENDER, "Images du simulateur")):
+    for kind, label in ((store.SHOW, "Spectacle du simulateur"), (store.VERSION, "Versions du simulateur"), (store.RENDER, "Images du simulateur"), (store.MODEL, "Objets 3D du simulateur")):
         validator = _validate_show if kind == store.SHOW else None
         entity_registry.register(kind, partial(store.list_names, kind=kind), validator, label=label)
     # Les salles : une bibliothèque commune à tous les projets, lue et écrite par les routes

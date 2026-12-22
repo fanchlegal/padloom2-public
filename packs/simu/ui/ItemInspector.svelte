@@ -3,6 +3,7 @@
 	// dans la mémoire choisie, sa place (posture, position, orientation) et *Retirer de cette
 	// mémoire* (il retourne dans la palette, *Personnages et décor*).
 	import { POSE } from '../engine/catalog';
+	import { MODEL_SIZE, SIZE_MAX, SIZE_MIN } from '../engine/glb';
 	import type { Item, Pose } from '../engine/types';
 	import { cueLabel, ITEMS, type Editor } from './editor.svelte';
 	import Slider from './Slider.svelte';
@@ -10,6 +11,8 @@
 
 	let { ed, i }: { ed: Editor; i: Item } = $props();
 	const p = $derived(ed.C.pl[i.id]);
+	/** Un quart de tour de plus à un objet importé couché ou à l'envers. */
+	const tip = (k: 'rx' | 'rz') => (i[k] = ((i[k] ?? 0) + 1) % 4);
 
 	/** Même place et orientation dans toutes les mémoires ; présence et posture restent. */
 	function samePlace() {
@@ -41,9 +44,9 @@
 			bind:value={i.c1}
 		/></label
 	>
-	{#if i.t == 'perso'}
+	{#if i.t == 'perso' || (i.t == 'modele' && i.c2)}
 		<label class="f"
-			><span class="lb">Bas</span><input
+			><span class="lb">{i.t == 'perso' ? 'Bas' : 'Couleur 2'}</span><input
 				type="color"
 				bind:value={() => i.c2 ?? i.c1, (v) => (i.c2 = v)}
 			/></label
@@ -60,6 +63,21 @@
 {:else if i.t == 'rhino'}
 	{@const s = num('s', 1)}
 	<Slider label="Taille" bind:value={s.v} min={0.3} max={2} step={0.05} />
+{:else if i.t == 'modele'}
+	<Slider
+		label="Taille"
+		bind:value={
+			() => Math.round((i.s ?? 1) * MODEL_SIZE * 100) / 100, (v: number) => (i.s = v / MODEL_SIZE)
+		}
+		min={SIZE_MIN}
+		max={SIZE_MAX}
+		step={0.05}
+		unit=" m"
+	/>
+	<div class="two">
+		<button class="btn btn-secondary wide" onclick={() => tip('rx')}>Basculer</button>
+		<button class="btn btn-secondary wide" onclick={() => tip('rz')}>Pencher</button>
+	</div>
 {/if}
 
 {#if p?.on}

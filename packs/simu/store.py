@@ -8,6 +8,8 @@ projet emporte déjà sans rien savoir du simulateur (DEC-133) :
     simu_version  une copie datée : {"id": "AAAAMMJJ-HHMMSS", "nom", "projet": document}
     simu_render   une image ou un PDF envoyé : {"version", "fichier", "type", "b64"}, plus
                   {"tableau": id} pour l'image de référence d'un tableau
+    simu_modele   un objet 3D importé (`.glb`) : {"nom", "hash", "b64"} ; un élément du
+                  spectacle le désigne par `hash`, l'empreinte de son contenu (DEC-160)
 
 Et hors projet (`project_id` nul, donc jamais dans l'export d'un projet, DEC-139) :
 
@@ -19,6 +21,7 @@ renumérote tout), et c'est par lui qu'un rendu retrouve sa version.
 
 import base64
 import copy
+import hashlib
 import json
 import re
 from datetime import datetime
@@ -32,7 +35,9 @@ from services.projects import get_project
 
 from . import schema
 
-SHOW, VERSION, RENDER = "simu_show", "simu_version", "simu_render"
+SHOW, VERSION, RENDER, MODEL = "simu_show", "simu_version", "simu_render", "simu_modele"
+# Taille d'un `.glb`, la même que dans la page (`engine/glb.ts`, MAX_BYTES).
+MODEL_MAX = 10 * 1024 * 1024
 # Hors projet (`project_id` nul) : la bibliothèque de salles, commune à tous les spectacles.
 ROOM = "simu_salle"
 EXAMPLE = Path(__file__).resolve().parent / "exemple.json"
@@ -204,6 +209,42 @@ def read_render(session: Session, project_id: int, filename: str) -> tuple[bytes
     if found is None:
         raise NotFound(filename)
     return base64.b64decode(found.data["b64"]), found.data["type"]
+
+
+def _model(session: Session, project_id: int, digest: str) -> Entity | None:
+    query = select(Entity).where(
+        Entity.kind == MODEL, Entity.project_id == project_id, Entity.data["hash"].as_string() == digest
+    )
+    return session.exec(query).first()
+
+
+def save_model(session: Session, project_id: int, name: str, data: bytes) -> str:
+    """Garde un `.glb` dans le projet et renvoie son empreinte. Le même fichier importé deux fois
+    n'est gardé qu'une fois. La page l'a déjà lu en entier (`glb.ts`) ; ici, seulement l'en-tête
+    et la taille.
+
+    ponytail: jamais effacé avec son dernier élément — une version ou *Annuler* peut encore le
+    demander. À purger (modèles que ni le spectacle ni une version ne citent) si les exports
+    gonflent."""
+    get_project(session, project_id)  # NotFoundError si le projet n'existe pas
+    if len(data) > MODEL_MAX:
+        raise StoreError(f"Fichier trop lourd : {MODEL_MAX // 1024 // 1024} Mo au plus.")
+    if len(data) < 20 or data[:4] != b"glTF" or int.from_bytes(data[8:12], "little") > len(data):
+        raise StoreError("Ce fichier n'est pas un modèle .glb complet.")
+    digest = hashlib.sha256(data).hexdigest()
+    if _model(session, project_id, digest) is None:
+        name = _clean_name(name) or "Objet"
+        payload = {"nom": name, "hash": digest, "b64": base64.b64encode(data).decode()}
+        session.add(Entity(kind=MODEL, name=name, project_id=project_id, data=payload))
+        session.commit()
+    return digest
+
+
+def read_model(session: Session, project_id: int, digest: str) -> bytes:
+    found = _model(session, project_id, digest)
+    if found is None:
+        raise NotFound(digest)
+    return base64.b64decode(found.data["b64"])
 
 
 def list_names(session: Session, project_id: int | None, kind: str) -> list[dict]:

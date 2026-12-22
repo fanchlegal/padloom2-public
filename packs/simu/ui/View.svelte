@@ -10,6 +10,7 @@
 	import { cl, inv, mad, nrm, sub, type Mat } from '../engine/math';
 	import { bulbPos } from '../engine/scene';
 	import type { Project, Vec3 } from '../engine/types';
+	import { simuApi } from '../api';
 	import type { Editor } from './editor.svelte';
 	import { dark } from './cues';
 	import Lights from './Lights.svelte';
@@ -121,6 +122,8 @@
 			if (now !== drawn) {
 				drawn = now;
 				r.touch();
+				const pid = ed.pid;
+				r.need(ed.P, (m) => simuApi.readModel(pid, m)).catch((e) => (msg = e.message));
 			}
 			ed.changed(j);
 			overlay();
@@ -277,7 +280,7 @@
 		for (const f of ed.P.fx) t([f.x, f.y, f.z], 24, 'f' + f.id);
 		for (const i of ed.P.it) {
 			const p = ed.C.pl[i.id];
-			if (p?.on) t([p.x, p.y + (i.t == 'perso' ? 0.9 : 0.5), p.z], q.w * 0.055, 'i' + i.id);
+			if (p?.on) t([p.x, p.y + (renderer?.mid(i) ?? 0.5), p.z], q.w * 0.055, 'i' + i.id);
 		}
 		return choose(cs, ed.held);
 	}

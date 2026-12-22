@@ -4,7 +4,7 @@
 
 export type Vec3 = number[];
 export type FixtureKind = 'pc' | 'par' | 'dec' | 'led';
-export type ItemKind = 'perso' | 'table' | 'chaise' | 'cube' | 'rhino';
+export type ItemKind = 'perso' | 'table' | 'chaise' | 'cube' | 'rhino' | 'modele';
 export type Pose = 'debout' | 'robe' | 'fete' | 'assis' | 'prostre';
 export type Floor = 'bois' | 'noir' | 'gris';
 export type Back = 'velours' | 'toile' | 'cyclo';
@@ -73,6 +73,11 @@ export interface Item {
 	w?: number;
 	h?: number;
 	d?: number;
+	/** `modele` : le fichier `.glb` importé, par l'empreinte de son contenu. */
+	m?: string;
+	/** `modele` : quarts de tour qui le redressent, vers l'avant (x) et sur le côté (z). */
+	rx?: number;
+	rz?: number;
 }
 
 /** Place d'un élément dans une mémoire. `on: 0` : pas posé dans cette mémoire (il attend dans la
