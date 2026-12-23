@@ -1,4 +1,8 @@
+import asyncio
+
 from packs.dmx import state as console_state
+
+from ..block_values import settle
 
 BLOCK = {
     "kind": "blind_apply",
@@ -15,9 +19,9 @@ async def run(ctx, config, pl):
     if not console_state.is_blind():
         return "live"  # pas entré en aveugle : rien à appliquer
     fade = float(config.get("fade") or 0)
-    for device_id, channel_values in console_state.leave_blind(apply=True).items():
-        try:
-            await pl.dmx.send(device_id, channel_values, fade=fade)
-        except ValueError:
-            pass  # Device supprimé entre-temps
+    results = await asyncio.gather(  # fondus en parallèle
+        *(pl.dmx.send(d, v, fade=fade) for d, v in console_state.leave_blind(apply=True).items()),
+        return_exceptions=True,
+    )
+    settle([r for r in results if not isinstance(r, ValueError)])  # ValueError : Device supprimé entre-temps
     return "live"

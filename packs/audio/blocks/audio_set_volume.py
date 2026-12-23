@@ -8,7 +8,8 @@ BLOCK = {
             "label": "Groupe de lecture",
             "type": "ref", "entity": "audio_channel", "creatable": True,
             "default": "principal",
-            "hint": "Change le volume de la lecture en cours sur ce groupe — sans effet si rien n'y joue.",
+            "hint": "Change le volume de la lecture en cours sur ce groupe — sans effet si rien n'y joue. "
+            "Des sons superposés suivent tous, dans la même proportion.",
         },
         {
             "key": "source",

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PageProps } from '$lib/pages/registry';
 	import { invalidateEntities } from '$lib/entities.svelte';
-	import { projectionApi, type ProjectionFile } from '../../api';
+	import { projectionApi, type FileUsage, type ProjectionFile } from '../../api';
 	import Status from '../../ui/Status.svelte';
 
 	let {}: PageProps = $props();
@@ -87,15 +87,27 @@
 		await refresh();
 	}
 
+	const SHOWN = 8;
+	const lines = (places: string[]) =>
+		places
+			.slice(0, SHOWN)
+			.map((p) => `• ${p}`)
+			.concat(places.length > SHOWN ? [`… et ${places.length - SHOWN} autres endroits`] : [])
+			.join('\n');
+
+	function warning({ blocks, places, scripts }: FileUsage) {
+		const shown = blocks
+			? `\n\n${blocks > 1 ? `${blocks} blocs le projettent et ne feront` : '1 bloc le projette et ne fera'} plus rien :\n${lines(places)}`
+			: '';
+		const named = scripts.length ? `\n\nUn script écrit son nom :\n${lines(scripts)}` : '';
+		return shown + named || '\n\nAucun bloc ne le projette.';
+	}
+
 	async function remove(file: ProjectionFile, from: (name: string) => Promise<void>) {
-		if (
-			!confirm(
-				`Supprimer « ${file.name} » ? Un pad qui le projette ne fera plus rien, dans tous les projets.`
-			)
-		)
-			return;
 		errors = [];
 		try {
+			const usage = await projectionApi.usage(file.name);
+			if (!confirm(`Supprimer « ${file.name} » ?${warning(usage)}`)) return;
 			await from(file.name);
 		} catch (e) {
 			errors = [(e as Error).message];

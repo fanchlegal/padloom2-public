@@ -4,7 +4,7 @@ Une colonne de pads propose des mémoires ; celui qu'on touche devient ce que le
 fait monter. Sans ça, un fader reste cloué à la mémoire choisie au moment où la vue a été posée.
 """
 
-from .. import entities as domain_entities, submasters
+from .. import entities as domain_entities, faders, submasters
 
 BLOCK = {
     "kind": "assign_scene",
@@ -33,5 +33,6 @@ async def run(ctx, config, pl):
         ctx["assign_scene_error"] = f"Mémoire {config.get('scene_id')} introuvable"
         return "error"
     await submasters.assign(pl, int(config.get("slot") or 1), scene.id)
+    await faders.show(pl.session)
     ctx["assigned_scene_id"] = scene.id
     return "success"

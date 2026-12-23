@@ -258,6 +258,33 @@ def test_websocket_hello_does_not_rerun_init_script_for_second_player_on_same_vi
     assert calls == [view_id]
 
 
+def test_init_script_runs_on_opening_not_on_coming_back(client, monkeypatch):
+    """BUG-113 : une tablette qui revient d'une coupure ne remet pas la vue à son état de départ, sauf si le
+    serveur a redémarré ; rouvrir la page, si."""
+    view_id = client.post("/api/views", json={"name": "Live"}).json()["id"]
+    monkeypatch.setattr("packs.midi.led.resync_view_leds", lambda session, vid: None)
+    monkeypatch.setattr("routers.live._started", set())
+    calls = []
+
+    async def fake_run_init_script(session, view):
+        calls.append(view.id)
+
+    monkeypatch.setattr("routers.live.run_init_script", fake_run_init_script)
+
+    def show(again: bool) -> int:
+        with client.websocket_connect("/ws") as ws:
+            ws.send_text("{}")  # l'envoi régulier du Player : ignoré
+            ws.send_json({"type": "hello", "view_id": view_id, "again": again})
+            _wait_for(lambda: view_id in live.active_view_ids(), client)
+            client.get("/api/views?project_id=1")
+        _wait_for(lambda: view_id not in live.active_view_ids(), client)
+        return len(calls)
+
+    assert show(again=True) == 1  # serveur neuf : ce que le script avait posé est perdu
+    assert show(again=True) == 1
+    assert show(again=False) == 2
+
+
 def test_websocket_hello_init_script_failure_does_not_break_the_connection(client, monkeypatch):
     view_id = client.post("/api/views", json={"name": "Live"}).json()["id"]
     client.patch(f"/api/views/{view_id}", json={"init_script": "raise RuntimeError('boom')"})

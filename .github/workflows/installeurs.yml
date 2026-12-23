@@ -1,5 +1,6 @@
 # Installeurs à double-cliquer (DEC-149) : .dmg Apple Silicon et Intel, .msi, .deb.
-# Briefcase, non signés. Les fichiers sont attachés au run, à récupérer pendant 14 jours.
+# Briefcase, non signés. Les fichiers vont dans la release du tag, où
+# `deploy/publish.sh` les fait prendre par le serveur du site.
 name: installeurs
 
 on:
@@ -87,3 +88,26 @@ jobs:
           path: out/*
           compression-level: 0  # déjà compressés
           retention-days: 14
+
+  release:
+    if: ${{ github.ref_type == 'tag' }}
+    needs: installeur
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: "*.*"  # les quatre installeurs, pas « sources »
+          path: out
+          merge-multiple: true
+      - run: |
+          ls -l out
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "padloom2 ${TAG#v}" \
+            --notes "Ce qui change : https://padloom.fr/nouveautes.html"
+          gh release upload "$TAG" out/* --clobber

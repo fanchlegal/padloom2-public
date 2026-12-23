@@ -7,7 +7,11 @@ partagent des projecteurs se mélangent au lieu de s'écraser. Un canal qui n'es
 est > 0. Les niveaux ne vivent qu'en mémoire (remis à zéro au redémarrage et par le panic).
 """
 
+import logging
+
 from . import entities as domain_entities
+
+_logger = logging.getLogger(__name__)
 
 # Rôles de fixture mis à l'échelle par le niveau. Un canal sans fixture patchée l'est aussi.
 INTENSITY_ROLE_ORDER = ("dimmer", "red", "green", "blue", "white", "amber", "uv", "warm", "cold")
@@ -38,8 +42,10 @@ async def assign(pl, slot: int, scene_id: int) -> None:
     if previous is not None and previous != scene_id:
         try:
             await set_level(pl, previous, 0.0)
-        except ValueError:
-            pass  # mémoire supprimée entre-temps : il n'y a plus rien à redescendre
+        except Exception:
+            # Mémoire supprimée entre-temps, ou boîtier débranché : les autres sont redescendus, et le
+            # fader doit quand même changer de mémoire.
+            _logger.warning("mémoire %s : pas redescendue partout", previous, exc_info=True)
     _assigned[slot] = scene_id
 
 
@@ -66,7 +72,9 @@ def _roles(session, keys: set[tuple[int, int]]) -> dict[tuple[int, int], str]:
 
 
 async def set_level(pl, scene_id: int, level: float) -> None:
-    """Règle le niveau de la scène et envoie les canaux qu'elle touche. ValueError si elle n'existe pas."""
+    """Règle le niveau de la scène et envoie les canaux qu'elle touche. ValueError si elle n'existe pas.
+
+    Un boîtier débranché ne prive pas les autres : son erreur n'est relevée qu'une fois tous servis (BUG-120)."""
     level = max(0.0, min(1.0, level))
     mine = _scene_values(pl.session, scene_id)
     if level > 0:
@@ -87,5 +95,11 @@ async def set_level(pl, scene_id: int, level: float) -> None:
         else:
             continue  # canal qui n'est pas de l'intensité : on ne le remet pas à 0
         frames.setdefault(key[0], {})[key[1]] = max(0, min(255, round(value)))
+    failure: Exception | None = None
     for device_id, frame in frames.items():
-        await pl.dmx.send(device_id, frame)
+        try:
+            await pl.dmx.send(device_id, frame)
+        except Exception as exc:
+            failure = failure or exc
+    if failure is not None:
+        raise failure

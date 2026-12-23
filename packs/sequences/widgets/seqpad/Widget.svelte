@@ -21,7 +21,7 @@
 	);
 </script>
 
-<div class="pad" class:on={shown.state !== 'idle'} style:background={color ?? null}>
+<div class="pad" class:on={shown.state !== 'idle'} style:--fond={color ?? null}>
 	{widget.style.label ?? 'Pad de séquence'}
 	{#if shown.state !== 'idle'}
 		<span class="progress" style:width="{shown.progress * 100}%"></span>
@@ -37,7 +37,11 @@
 		align-items: center;
 		justify-content: center;
 		border-radius: 8px;
-		background: var(--surface-3);
+		--fond: var(--surface-3);
+		background: var(--fond);
+		/* Texte sombre sur un fond clair, clair sinon : 65 est la clarté du fond (0 à 100) où l'on bascule.
+		   Un navigateur d'avant 2024 ignore la règle et garde le texte d'avant. */
+		color: lab(from var(--fond) clamp(7, (65 - l) * 1000, 94) 0 0);
 		font-size: 12px;
 		font-weight: 600;
 		text-align: center;
@@ -46,7 +50,6 @@
 		overflow: hidden;
 	}
 	.pad.on {
-		color: #111;
 		box-shadow: 0 0 0 2px #fff inset;
 	}
 	.progress {

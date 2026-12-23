@@ -58,6 +58,16 @@
 	const duration = $derived(progress?.duration ?? 0);
 	const ratio = $derived(duration > 0 ? elapsed / duration : 0);
 
+	// Un extrait (« Lecture d'un extrait ») : la forme d'onde reste celle du fichier, ce qui ne sera pas
+	// joué est estompé, et le temps restant va jusqu'à la fin du passage, pas du fichier. Il se compte en
+	// secondes d'attente, donc à la vitesse de lecture.
+	const start = $derived(progress?.start ?? 0);
+	const end = $derived(progress?.end ?? duration);
+	const outside = (i: number) => {
+		const at = ((i + 0.5) / waveform.length) * duration;
+		return at < start || at > end;
+	};
+
 	function fmt(s: number): string {
 		if (!isFinite(s) || s < 0) return '0:00';
 		const m = Math.floor(s / 60);
@@ -124,6 +134,7 @@
 						width="0.8"
 						height={bar * 90}
 						class:past={i / waveform.length <= ratio}
+						class:outside={outside(i)}
 					/>
 				{/each}
 				<line
@@ -153,7 +164,7 @@
 		<div class="timecodes">
 			<span>{fmt(elapsed)}</span>
 			<span>▶</span>
-			<span>-{fmt(duration - elapsed)}</span>
+			<span>-{fmt((end - elapsed) / (progress?.speed ?? 1))}</span>
 		</div>
 	{/if}
 </div>
@@ -211,6 +222,10 @@
 	.waveform rect.past {
 		fill: var(--accent);
 		opacity: 0.85;
+	}
+	.waveform rect.outside {
+		fill: var(--border-visible);
+		opacity: 0.35;
 	}
 	.waveform .cursor {
 		stroke: var(--text-primary);

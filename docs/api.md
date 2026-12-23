@@ -33,10 +33,10 @@ cascade déjà existante Device → Fixture). **Réponse 204** — destructif, p
 côté API (le frontend confirme avant d'appeler).
 
 ### GET /api/projects/{project_id}/export
-Archive zip `<nom>.padloom2.zip` (DEC-69) : `project.json` (format `padloom2-project`, `format_version` 1 : périphériques, fixtures, scènes, séquences, vues avec leurs widgets et flows, liste des sons) + `audio/<chemin relatif>` pour chaque son ou image projetée de la bibliothèque utilisé par un bloc (champ `audio_file_select`, ou `ref` vers `files`). Pas exportés : les modèles de vue et de projecteur (globaux), les blocs fournis avec l'application (fichiers suivis par git ; sans git, tous les blocs utilisés sont exportés ; en paquet installé, seuls les blocs du dossier `<dossier de données>/blocks/` sont exportés, y compris les copies personnalisées de blocs de pack), les sons désignés par un chemin absolu. Les **blocs perso** utilisés sont inclus (`blocks: [{kind, source}]` dans `project.json`). En-tête **`X-Export-Warnings`** : liste JSON (encodée pour l'URL) des sons non exportés (hors bibliothèque, introuvables). **404** si le projet n'existe pas.
+Archive zip `<nom>.padloom2.zip` (DEC-69) : `project.json` (format `padloom2-project`, `format_version` 1 : périphériques, fixtures, scènes, séquences, vues avec leurs widgets et flows, liste des sons) + `audio/<chemin relatif>` pour chaque son, image ou vidéo de la bibliothèque utilisé par un bloc (champ `audio_file_select`, ou `ref` vers `files`), ou dont un script du projet écrit le nom en entier. Pas exportés : les modèles de vue et de projecteur (globaux), les blocs fournis avec l'application (fichiers suivis par git ; sans git, tous les blocs utilisés sont exportés ; en paquet installé, seuls les blocs du dossier `<dossier de données>/blocks/` sont exportés, y compris les copies personnalisées de blocs de pack), les sons désignés par un chemin absolu. Les **blocs perso** utilisés sont inclus (`blocks: [{kind, source}]` dans `project.json`). En-tête **`X-Export-Warnings`** : liste JSON (encodée pour l'URL) des fichiers non exportés (hors bibliothèque, introuvables) et de ceux qu'un script nomme, que l'import peut avoir à renommer. **404** si le projet n'existe pas.
 
 ### POST /api/projects/import
-`multipart/form-data`, champ `file` = une archive exportée. Crée **toujours un nouveau projet** (nom suffixé « (import) », « (import 2) »… s'il est pris) : jamais d'écrasement. Tout ou rien. Tous les identifiants sont réécrits ; les références sont retrouvées par le `type` déclaratif des champs de bloc (comme la duplication de vue). Les sons sont copiés dans la bibliothèque : identique = réutilisé, contenu différent = nouveau nom `nom-<hash>.ext` (les références suivent). **201** : `{ "project_id", "name", "counts", "warnings", "ports", "blocks" }` ; `blocks` = les blocs perso apportés par l'archive : `{ kind, status: "missing"|"identical"|"different", source }` (`source` seulement pour `missing`) — **jamais installés par l'import** : l'appelant confirme puis appelle `POST /api/block-library` ;  `ports` = les périphériques dont le port MIDI/USB est introuvable ici, chacun avec `device_id`, `config` (actuelle), `config_key`, `missing`, `candidates` (ports disponibles) et `suggestion` (le plus proche) — à appliquer par `PATCH /api/devices/{id}` ; `warnings` = le reste à régler (bloc absent de la bibliothèque, script qui désigne un objet par son numéro, son manquant, référence vide). **422** si le fichier n'est pas une archive valide, est d'une version plus récente, contient un nom de son dangereux, ou dépasse `MAX_IMPORT_MB` (défaut 2000).
+`multipart/form-data`, champ `file` = une archive exportée. Crée **toujours un nouveau projet** (nom suffixé « (import) », « (import 2) »… s'il est pris) : jamais d'écrasement. Tout ou rien. Tous les identifiants sont réécrits ; les références sont retrouvées par le `type` déclaratif des champs de bloc (comme la duplication de vue). Les sons sont copiés dans la bibliothèque : identique = réutilisé, contenu différent = nouveau nom `nom-<hash>.ext` (les références suivent). **201** : `{ "project_id", "name", "counts", "warnings", "ports", "blocks" }` ; `blocks` = les blocs perso apportés par l'archive : `{ kind, status: "missing"|"identical"|"different", source }` (`source` seulement pour `missing`) — **jamais installés par l'import** : l'appelant confirme puis appelle `POST /api/block-library` ;  `ports` = les périphériques dont le port MIDI/USB est introuvable ici, chacun avec `device_id`, `config` (actuelle), `config_key`, `missing`, `candidates` (ports disponibles) et `suggestion` (le plus proche) — à appliquer par `PATCH /api/devices/{id}` ; `warnings` = le reste à régler (bloc absent de la bibliothèque, script qui désigne un objet par son numéro ou qui écrit l'ancien nom d'un fichier importé sous un autre, son manquant, référence vide). **422** si le fichier n'est pas une archive valide, est d'une version plus récente, contient un nom de son dangereux, ou dépasse `MAX_IMPORT_MB` (défaut 2000).
 
 ---
 
@@ -82,7 +82,8 @@ Vue complète, widgets inclus.
   (pas de `widget_id`, ce script n'est rattaché à aucun widget). Une exception est journalisée
   (`_logger.warning`) mais n'empêche jamais la connexion WS du Player de s'établir. Un second Player
   qui ouvre la même Vue pendant qu'un premier l'affiche déjà ne redéclenche pas le script — il
-  faut repasser par 0 (tous les Players sur cette Vue fermés) pour qu'il tourne à nouveau.
+  faut repasser par 0 (tous les Players sur cette Vue fermés) pour qu'il tourne à nouveau. Un Player qui
+  revient d'une coupure (`again` dans son `hello`) ne le redéclenche pas, sauf si le serveur a redémarré.
 **Réponse 200** : la vue mise à jour (forme `ViewRead`).
 
 ### Versions d'une vue (DEC-72)
@@ -151,7 +152,7 @@ Supprime le widget et son `BlockFlow` éventuel. **Réponse 204**.
 
 ## Blocs (BlockFlow d'un widget)
 
-Catalogue de blocs (Phase 2 + 2bis + migration DEC-15 à DEC-21). `trigger` est le seul bloc encore réellement natif (point d'entrée du flow, pas un bloc avec un `run()`) — tous les autres sont des blocs bibliothèque (fichiers Python sous `backend/blocks/library/`, cf. section dédiée plus bas) : `condition`, `delay`, `script`, `select_fixture`, `switch_view`, `record_scene`, `recall_scene`, `set_color`, `toggle_state`, `route_by_trigger_source`, `http_call`, `osc_output`, `midi_output`, `dmx_channels`, `dmx_roles`, `audio_output`, `audio_stop`, `audio_toggle`, `audio_bank_play`, `audio_seek`, `audio_set_volume`, `audio_preload`, `panic`, `play_sequence`, `stop_sequence`, `pause_sequence`, `resume_sequence`, `next_step`, `reset_step`, `effect_fixtures`, `effect_channels`, `effect_stop`, `blind_enter`, `blind_apply`, `blind_discard`, `highlight`, `submaster`,
+Catalogue de blocs (Phase 2 + 2bis + migration DEC-15 à DEC-21). `trigger` est le seul bloc encore réellement natif (point d'entrée du flow, pas un bloc avec un `run()`) — tous les autres sont des blocs bibliothèque (fichiers Python sous `backend/blocks/library/`, cf. section dédiée plus bas) : `condition`, `delay`, `script`, `select_fixture`, `switch_view`, `record_scene`, `recall_scene`, `set_color`, `toggle_state`, `route_by_trigger_source`, `http_call`, `osc_output`, `midi_output`, `dmx_channels`, `dmx_roles`, `audio_output`, `audio_play_chosen`, `audio_stop`, `audio_toggle`, `audio_bank_play`, `audio_seek`, `audio_set_volume`, `audio_preload`, `panic`, `play_sequence`, `stop_sequence`, `pause_sequence`, `resume_sequence`, `next_step`, `reset_step`, `effect_fixtures`, `effect_channels`, `effect_stop`, `blind_enter`, `blind_apply`, `blind_discard`, `highlight`, `submaster`,
 `audio_loop_mark_start`, `audio_loop_mark_end`, `audio_loop_clear`. Même contrat externe pour tous (paramètres `data`, sorties) qu'avant leur migration — décrits ci-dessous.
 
 `ctx["trigger_source"]` : présent sur tout déclenchement réel (jamais falsifiable depuis un `context` envoyé par l'appelant, cf. `POST /api/widgets/{id}/trigger` ci-dessous — écrasé côté serveur après le spread). Vaut `"http"` pour un appel HTTP (clic Player, panneau "Tester", appel API direct — même mécanisme dans les trois cas), `"midi"` pour un appui physique sur un contrôle MIDI lié (un `Binding` de kind `midi`), ou `"midi_release"` quand on relâche un bouton lié par un `Binding` de kind `midi_release` (flash maintenu, cf. `docs/packs/midi.md`) — dans ce dernier cas `ctx["v"]` vaut toujours 0, et `route_by_trigger_source` le fait sortir par `autre`. `route_by_trigger_source` (aucun champ, sorties `http`/`midi`/`osc`/`schedule`/`autre`) lit ce champ pour brancher un flow différemment selon l'origine — `autre` couvre toute origine pas encore posée (ex. une future entrée OSC/DMX, cf. `.dev/TASKS.md` INPUTS-01).
@@ -170,7 +171,7 @@ Paramètres par type de bloc (`data`) :
 - `condition` : `{ "expression": str }` — expression Python évaluée avec les clés du contexte comme variables (ex. `"v > 0.5"`). Sorties : `true` / `false`.
 - `delay` : `{ "seconds": float }`. Sortie : `default`, après le délai (horloge monotone, pas de dérive). Coupé par `panic` : la sortie n'est alors jamais émise.
 - `script` : `{ "code": str }` — code Python de confiance (pas de sandbox), reçoit `ctx` (dict, mutable) **et `pl`** (façade `pl.audio`/`pl.dmx`/`pl.midi`/`pl.osc`/`pl.http`, cf. section "Blocs bibliothèque" plus bas — `await pl.dmx.send(...)` fonctionne directement dans le script, pas seulement muter `ctx`, cf. `.dev/DECISIONS.md` DEC-21). Sortie : `default`.
-- `http_call` : `{ "method": str, "url": str, "json_body"?: {} }`. Sorties : `success` / `error` (statut et corps dans `ctx["http_status"]`/`ctx["http_body"]`, ou `ctx["http_error"]` en cas d'échec réseau).
+- `http_call` : `{ "method": str, "url": str, "json_body"?: str | {} | [] }`. `json_body` : du texte JSON (ce que saisit l'éditeur, à préférer : il n'affiche pas un objet) ou directement l'objet ; absent, `null` ou texte vide = aucun corps. Un texte `"$clé"` prend `ctx["clé"]` si elle existe, sinon part tel quel. Sorties : `success` / `error` (statut et corps dans `ctx["http_status"]`/`ctx["http_body"]`, ou `ctx["http_error"]` si le réseau échoue ou si le JSON est mal écrit, auquel cas rien n'est envoyé).
 - `dmx_output` : deux modes selon `target` (valeurs stockées `"device"` / `"selection"` ; l'interface les affiche « Canaux directs » / « Projecteurs (par rôle) » via `option_labels` des métadonnées du bloc, cf. DEC-63) :
   - `target: "device"` (ou absent, par défaut) : `{ "device_id": int, "channels": [{ "channel": int, "source": "fixed"|"v"|"x"|"y", "value"?: int }] }` — `device_id` référence un `Device` de kind `dmx_artnet` ou `dmx_usb`.
   - `target: "selection"` (« Projecteurs (par rôle) », mode console, cf. `docs/packs/dmx.md`) : `{ "target": "selection", "fixture_ids"?: [int], "roles": [{ "role"?: str, "source"?: "fixed"|"v"|"x"|"y", "value"?: int }] }` — pour chaque `Fixture` de `fixture_ids` (vide = les Fixtures actuellement sélectionnées, cf. `select_fixture`) et chaque entrée de `roles`, résout le canal du rôle chez cette Fixture (ignore celles qui n'ont pas ce rôle) et y écrit la valeur ; marque ces canaux « touchés » dans le Programmeur. `error` (`ctx["dmx_error"]`) si aucun rôle, aucun projecteur, ou aucun projecteur qui ait un des rôles. Ancien format `{ "role", "source", "value" }` (un seul rôle) toujours lu. Les rôles se saisissent en JSON (le champ `role_values`, un éditeur de lignes dédié à ce seul bloc, a été retiré en R1 — contraire à l'invariant 4).
@@ -178,10 +179,14 @@ Paramètres par type de bloc (`data`) :
   - `fade` (nombre, secondes, défaut 0, les deux modes) : interpole depuis la valeur courante du buffer DMX jusqu'à la cible (~20 Hz). `success` n'est émis qu'à la fin du fondu ; les devices d'un même envoi fondent en parallèle. Un nouvel envoi sur un canal (avec ou sans fondu) interrompt le fondu en cours sur ce canal.
 - `midi_output` : `{ "device_id": int, "message": "note_on"|"note_off"|"control_change"|"program_change", "channel": int, "note"?: int, "velocity"?: int|"$v", "controller"?: int, "value"?: int|"$v" }` — `device_id` référence un `Device` de kind `midi` (`config.port_name`). `velocity`/`value` acceptent `"$v"`/`"$x"`/`"$y"` (normalisé 0..1 → 0..127). Sorties : `success` / `error` (`ctx["midi_error"]`). **Non validé avec un vrai port MIDI dans cet environnement de dev** — cf. `.dev/DECISIONS.md` DEC-08.
 - `audio_output` : `{ "file": str, "channel"?: str, "mode"?: "exclusive"|"layer", "start_at"?: float, "volume"?: number }` — pas de `Device` associé (lecture locale). `volume` (0-100, défaut 100) : volume de départ de cette lecture, changeable en direct par la suite avec `audio_set_volume`. `file` : chemin absolu, ou chemin relatif résolu depuis `AUDIO_FILES_DIR` (cf. §Audio plus bas — c'est ce que renvoie le browser de fichiers). `channel` est un groupe **logique** (pas une sortie matérielle) ; en mode `exclusive` (défaut), démarrer une lecture coupe celle en cours sur le même canal **et annule les blocs `delay` encore en attente sur la branche `on_start` de la lecture précédente** (ex. une cue lumière programmée à 12s qui ne doit pas partir après que le son a été coupé, cf. `.dev/DECISIONS.md` DEC-05/DEC-09). La sortie matérielle (quelle carte son) est un réglage global, pas un champ de ce bloc — cf. `PUT /api/audio/output-device`. Sorties : `on_start` (déclenchée immédiatement, pendant que le son continue de jouer — permet de chaîner des `delay` pour synchroniser des cues), `on_end` (à la fin de la lecture), `error` (`ctx["audio_error"]`, si le fichier est manquant ou illisible). `start_at` (secondes, défaut 0) démarre directement à cette position plutôt qu'au début du fichier. **Lecture réelle non déclenchée automatiquement par les tests** (produirait un son audible) — cf. `.dev/DECISIONS.md` DEC-08.
-- `audio_stop` : `{ "channel"?: str, "fade"?: number }` (défaut `"principal"`, `fade` en secondes, défaut 0) — coupe la lecture en cours sur ce canal et annule les blocs `delay` encore en attente sur ses branches (`on_start` d'un `audio_output` précédent), même mécanisme que le remplacement par une nouvelle lecture exclusive mais déclenché explicitement. Sortie : `default`. Idempotent (aucune erreur si le canal est déjà inactif). Avec `fade` > 0 : le volume du canal descend linéairement à 0 sur cette durée (~20 Hz) puis la lecture est arrêtée ; `default` n'est émis qu'à la fin, et les cues rattachées au canal continuent de se déclencher pendant le fondu (elles ne sont annulées qu'à l'arrêt final). Un son lancé sur le canal pendant le fondu n'est pas touché ; `panic` coupe le flow. Équivalent script : `await pl.audio.fade_out(channel, seconds)`.
+- `audio_fade_in` : `{ "file": str, "channel"?: str, "fade"?: number, "start_at"?: float, "volume"?: number }` (`fade` en secondes, défaut 3 ; 0 = départ net) — monte du silence à `volume` et coupe net la lecture en cours sur le canal. Mêmes sorties que `audio_output`. Équivalent script : `await pl.audio.fade_in(file, seconds, ...)`.
+- `audio_crossfade` : mêmes champs et mêmes sorties — la lecture en cours sur le canal descend pendant que la nouvelle monte, puis s'arrête sans émettre `on_end` (elle a été remplacée) ; ses cues en attente sont annulées dès le début du fondu. Le canal passe à la nouvelle lecture quand elle est prête à sortir : un fichier illisible (`error`) laisse jouer celle en cours. `audio_stop` et `panic` coupent les deux. Équivalent script : `await pl.audio.crossfade(file, seconds, ...)`.
+- `audio_play_chosen` : `{ "file"?: str, "channel"?: str, "volume"?: number }` — joue `ctx["file"]` (envoyé par le widget `soundlist`), sinon `file`, et coupe net la lecture en cours sur le canal. Mêmes sorties que `audio_output` ; `error` (`ctx["audio_error"]`) si aucun des deux n'est donné.
+- `audio_excerpt` : `{ "file": str, "channel"?: str, "start_at"?: float, "end_at"?: float | null, "plays"?: int, "volume"?: number, "fade"?: float }` — joue le passage de `start_at` à `end_at` (secondes dans le fichier ; `end_at` absent, `null` ou au-delà du fichier = sa fin) `plays` fois de suite (défaut 1, `0` = sans fin), et coupe net la lecture en cours sur le canal. `fade` : la première lecture monte du silence à `volume` sur cette durée, en secondes. Mêmes sorties que `audio_output` ; `on_end` une seule fois, après la dernière lecture. `error` (`ctx["audio_error"]`), sans couper la lecture en cours : fichier illisible, début après la fin du fichier, fin avant le début, passage de moins de 0,05 s, `plays` négatif ou non entier. `audio_seek` reste dans le passage. Équivalent script : `await pl.audio.play_excerpt(file, start, end, plays, ...)`.
+- `audio_stop` : `{ "channel"?: str, "fade"?: number }` (défaut `"principal"`, `fade` en secondes, défaut 0) — coupe la lecture en cours sur ce canal et annule les blocs `delay` encore en attente sur ses branches (`on_start` d'un `audio_output` précédent), même mécanisme que le remplacement par une nouvelle lecture exclusive mais déclenché explicitement. Exception : un arrêt placé lui-même sur la branche `on_start` ou `on_end` du son laisse cette branche se terminer. Sortie : `default`. Idempotent (aucune erreur si le canal est déjà inactif). Avec `fade` > 0 : le volume du canal descend linéairement à 0 sur cette durée (~20 Hz) puis la lecture est arrêtée ; `default` n'est émis qu'à la fin, et les cues rattachées au canal continuent de se déclencher pendant le fondu (elles ne sont annulées qu'à l'arrêt final). Un son lancé sur le canal pendant le fondu n'est pas touché ; `panic` coupe le flow. Équivalent script : `await pl.audio.fade_out(channel, seconds)`.
 - `audio_preload` : `{ "file": str }` — décode le fichier en mémoire pour que la prochaine lecture démarre sans délai (un mp3/flac de plusieurs minutes met du temps à décoder). Sorties : `default` / `error` (`ctx["audio_error"]`). Le cache (float32, `AUDIO_CACHE_MB`, défaut 1024, le plus ancien évincé au-delà) est aussi rempli par toute lecture, et invalidé si le fichier change. Utilisable depuis `View.init_script` : `await pl.audio.preload("cues/boom.mp3")` charge les sons à l'ouverture de la Vue.
 - `play_sequence` : `{ "sequence_id": int, "loop"?: bool }` — lance une séquence (cf. §Séquences) et rend la main immédiatement, la séquence continue en arrière-plan. `stop_sequence`, `pause_sequence`, `resume_sequence` : `{ "sequence_id": int }`, mêmes verbes séparés. Sorties (les quatre) : `default` / `error` (`ctx["sequence_error"]`, ex. séquence introuvable).
-- `blind_enter` : aucun champ, active le mode aveugle (DEC-68) — sortie `blind`. Tant qu'il est actif, `dmx_roles` (mode sélection) et `recall_scene` ne modifient que le Programmeur (`console_state`), pas la sortie DMX. `blind_apply` : `{ "fade"?: s }`, envoie les valeurs préparées et sort. `blind_discard` : aucun champ, restaure le Programmeur d'avant et sort. Les deux dernières sortent par `live` (aussi si le mode n'était pas actif). État en mémoire (remis à zéro au redémarrage).
+- `blind_enter` : aucun champ, active le mode aveugle (DEC-68) — sortie `blind`. Tant qu'il est actif, `dmx_roles`, `dmx_role_index`, `recall_scene` et `recall_scene_up_down` ne modifient que le Programmeur (`console_state`), pas la sortie DMX. `blind_apply` : `{ "fade"?: s }`, envoie les valeurs préparées, tous les devices en même temps, et sort ; un device repris en plein fondu n'arrête pas les autres, tous repris le flow s'arrête là. `blind_discard` : aucun champ, restaure le Programmeur d'avant et sort. Les deux dernières sortent par `live` (aussi si le mode n'était pas actif). État en mémoire (remis à zéro au redémarrage).
 - `highlight` : `{ "action"?: "on"|"off" }` — `on` met les projecteurs sélectionnés à 255 sur leurs rôles `dimmer`/`red`/`green`/`blue`/`white` (effet `hold` nommé `highlight`, sans toucher au Programmeur) ; `off` rend les valeurs d'avant. Sorties `success` / `error` (`ctx["highlight_error"]` : aucune sélection). Un autre envoi DMX sur un de ses canaux lui en prend la main.
 - `submaster` : `{ "scene_id"?: int, "source"?: "v"|"fixed", "level"?: 0-100 }` — règle le niveau (0..1) d'une scène fixe (`ctx["v"]` d'un fader, ou `level` %) et envoie ses canaux. Canaux d'intensité (`dimmer`, `red`, `green`, `blue`, `white`, `amber`, `uv`, `warm`, `cold`, ou sans fixture) : valeur × niveau, **HTP** entre les submasters (le plus haut gagne). Autres rôles : valeur brute tant que le niveau > 0, non remis à 0 à 0 %. Niveaux en mémoire, remis à zéro par `panic`. Sorties `success` / `error` (`ctx["submaster_error"]`, ex. scène introuvable).
 - `effect` : `{ "name"?: str, "shape"?: "sine"|"triangle"|"square"|"chase"|"random", "target"?: "fixtures"|"device", "fixture_ids"?: [int], "role"?: str, "device_id"?: int, "channels"?: str, "lo"?: 0-255, "hi"?: 0-255, "period"?: s, "spread"?: %, "width"?: int, "duration"?: s, "at_end"?: "restore"|"keep" }` — effet lumière en tâche de fond à 20 Hz (DEC-67), rend la main aussitôt. Cible : le `role` (défaut `dimmer`) des `fixture_ids` (dans l'ordre), ou des `channels` (`"1, 3-5"`) d'un device DMX. `period` = durée d'un cycle (chenillard : d'un tour), `spread` décale les projecteurs dans le cycle (100 = répartis sur tout le cycle), `width` = projecteurs allumés du chenillard. `duration` 0 = jusqu'à `effect_stop` ; **dans une séquence, 0 = la durée du bloc**. Relancer le même `name` remplace l'effet (après restitution de ses valeurs d'avant). Tout autre envoi DMX sur un de ses canaux lui en prend la main (comme pour un fondu) ; un effet sans canal s'arrête seul. À la fin il rend la valeur d'avant (`at_end: "restore"`, défaut) ou garde la dernière (`keep`). Sorties : `success` / `error` (`ctx["effect_error"]`, ex. aucun projecteur, canaux illisibles, device non DMX).
@@ -191,6 +196,7 @@ Paramètres par type de bloc (`data`) :
 - `audio_bank_play` (AUDIO-BANK-01/DEC-73) : `{ "file": str, "channel"?: str, "volume"?: number }` (mode toujours `exclusive`, toujours depuis 0 — pas de `start_at`) — banque de chansons : plusieurs pads, un fichier chacun, partageant le même `channel`. Distingue CE pad d'un AUTRE via `widget_id` (`ctx["widget_id"]`), contrairement à `audio_toggle` qui ne regarde que l'état du canal : si le canal joue déjà le fichier lancé par CE widget, met en pause (`paused`) puis reprend (`resumed`) au appuis suivants ; si le canal joue le fichier d'un AUTRE widget (ou est arrêté), démarre ce fichier comme `audio_output` (coupe l'ancien, `on_start`/`on_end`/`error`). `pl.audio.current_widget(channel)` est ce que ce bloc interroge en plus de `status(channel)`. Couleur du pad côté frontend (rouge en lecture, orange en pause) calculée depuis `audioProgress[widget.id]` (le bloc diffuse toujours son propre `widget_id` en jouant), pas de nouveau canal de diffusion — cf. `audio_progress` plus bas. **Lecture réelle non déclenchée automatiquement par les tests** (idem `audio_output`).
 - `audio_seek` : `{ "channel"?: str, "seconds": float }` — repositionne une lecture déjà en cours sur ce canal (même primitive que `POST /api/audio/seek`, cf. §Audio, utilisé par le scrub de l'AudioPlayer). Sans effet si le canal n'a rien en cours. Sortie : `default`.
 - `audio_set_volume` : `{ "channel"?: str, "source"?: "fixed"|"v", "volume"?: number, "fade"?: number }` — change le volume d'une lecture déjà en cours sur ce canal, appelable depuis n'importe quel pad (pas seulement celui qui a lancé la lecture). `source: "fixed"` (défaut) : `volume` (0-100) fixe. `source: "v"` : lit `ctx["v"]` (0..1, valeur d'un widget continu — ex. Slider — comme le mode "sélection" de `dmx_output`), pour piloter le volume en direct depuis un fader plutôt que de le fixer une fois pour toutes ; absent/hors bornes → clampé à 0..1. Sans effet si le canal n'a rien en cours. `fade` (secondes, défaut 0) : le volume glisse de sa valeur courante à la cible (~20 Hz) au lieu de sauter ; `default` n'est émis qu'à la fin. Un autre réglage de volume sur le canal (fondu ou non, ex. un fader) reprend la main et coupe le flow du fondu ; `panic` aussi ; un son terminé ou remplacé pendant le fondu n'est pas touché. Équivalent script : `await pl.audio.fade_volume(channel, 0.3, seconds)`.
+- `audio_speed` : `{ "channel"?: str, "range"?: number }` — vitesse de la lecture en cours sur ce canal, selon `ctx["v"]` : 0.5 = normale, 1 = plus vite de `range` % (défaut 8, 50 au plus), 0 = plus lent d'autant. La hauteur suit. Sans effet si le canal n'a rien en cours ; une nouvelle lecture repart à la vitesse normale. Sortie : `default`. Équivalent script : `pl.audio.set_speed(channel, 1.05)`.
 - `audio_loop_mark_start` : `{ "channel"?: str }` — looper "à la Ableton" (cf. `.dev/DECISIONS.md` DEC-45) : capture la position actuelle de ce canal comme début de boucle. Efface une éventuelle fin déjà marquée (désactive une boucle en cours). Sortie : `default`.
 - `audio_loop_mark_end` : `{ "channel"?: str }` — capture la position actuelle comme fin de boucle et **active** le bouclage, seulement si un début a déjà été marqué et lui est antérieur. Sorties : `activated` / `ignored` (rien marqué avant, ou fin ≤ début). Une fois active, la lecture revient à `loop_start` sample-accurate dès qu'elle atteint `loop_end` — dans le callback audio lui-même, jamais par un seek périodique (pas de décrochage audible à chaque tour).
 - `audio_loop_clear` : `{ "channel"?: str }` — désactive la boucle ; la lecture continue normalement au-delà de l'ancienne fin de boucle. Sortie : `default`.
@@ -198,15 +204,20 @@ Paramètres par type de bloc (`data`) :
 - `select_fixture` (mode console) : `{ "fixture_ids": [int], "mode": "replace"|"add"|"toggle" }` — met à jour la Sélection courante (état runtime, non persisté). Sortie : `default`. `ctx["selected_fixture_ids"]` contient la sélection résultante.
 - `switch_view` (mode console) : `{ "target_view_id": int }` — diffuse `{"type": "view_changed", "view_id": int}` sur `/ws` pour que le Player affiche effectivement la nouvelle vue (cf. §Live). C'est cette navigation (reconnexion WS + nouveau `hello`) qui met à jour quelle Vue est active pour la résolution des liaisons MIDI physiques — pas d'état contrôleur→vue séparé à maintenir. Sorties : `success` / `error` (`ctx["switch_view_error"]`).
 - `record_scene` (mode console) : `{ "name"?: str }` — crée une `Scene` à partir des canaux marqués "touchés" dans le Programmeur (erreur si aucun), puis réinitialise le marquage. Sorties : `success` / `error` (`ctx["record_scene_error"]`). `ctx["recorded_scene_id"]` sur succès.
+- `record_into_scene` (mode console) : `{ "scene_id": int }` — remplace les `entries` de cette `Scene` par les canaux touchés, puis réinitialise le marquage. Sorties : `success` / `error` (`ctx["record_into_scene_error"]`). `ctx["recorded_scene_id"]` sur succès.
+- `correct_scene` (mode console) : `{ "scene_id": int }` — ne change dans les `entries` de cette `Scene` que les canaux retouchés dont la valeur est encore en place, garde les autres, puis réinitialise le marquage. Sorties : `success` / `error` (`ctx["correct_scene_error"]` : rien de retouché, scène introuvable). `ctx["recorded_scene_id"]` sur succès.
 - `recall_scene` (mode console) : `{ "scene_id": int }` — envoie les `entries` d'une `Scene` existante (regroupées par device). `fade` (secondes, défaut 0) : fondu depuis l'état courant vers la scène, mêmes règles que `dmx_output`. Sorties : `success` / `error` (`ctx["recall_scene_error"]`).
+- `recall_scene_up_down` (mode console) : `{ "scene_id": int, "fade_up"?: s, "fade_down"?: s }` (défauts 0) — comme `recall_scene`, avec un temps pour les canaux dont la valeur monte et un pour ceux dont elle descend, par rapport à la valeur demandée au déclenchement. `success` au bout du plus long des deux. Sorties : `success` / `error` (`ctx["recall_scene_error"]`).
 - `set_color` : `{ "color": str }` (hex, ex. `"#ef4444"`) — diffuse `{"type": "widget_color", "widget_id": int, "color": str}` sur `/ws` (cf. §Live) pour le widget qui a déclenché ce flow (`ctx["widget_id"]`, cf. plus bas). Aucune écriture en base : purement une diffusion en direct, le widget reprend sa couleur configurée (`style.color`) au prochain chargement de page. Ne fait rien si `ctx["widget_id"]` ou `color` est absent. Sortie : `default`.
 - `next_step` : `{ "name"?: str, "count"?: int, "loop"?: "loop"|"stay" }` (défauts `"go"`, 4, `"loop"`) — GO séquentiel : chaque exécution avance un compteur (`runtime_state.next_step`, non persisté, partagé par tous les widgets qui utilisent le même `name`) et sort par la sortie `1`…`count` (max 8). Après la dernière : repart à `1` (`loop`) ou reste dessus (`stay`). Sorties : `1` à `8`. `reset_step` : `{ "name"?: str }`, remet ce compteur à zéro. Sortie : `default`.
 - `ignore_double_press` : `{ "seconds"?: float }` (défaut 1) — laisse passer un déclenchement, puis ignore ceux du même widget pendant `seconds` (état runtime, non persisté). Un relâchement (`v` = 0) suit le sort de son appui. Sans `ctx["widget_id"]`, tout passe. Sorties : `passed` / `ignored`.
+- `soft_takeover` : aucun champ — laisse passer un geste si la dernière valeur passée par ce widget (`pl.state`, clé `fader_value`, portée widget) est entre `ctx["previous_v"]` et `ctx["v"]`, à 0,02 près ; sinon le retient, écrit `ctx["shown_v"]` et envoie au widget la commande `fader_held` (`{"v": float|null}`, `null` quand le fader a repris la main). Sans `previous_v`, sans valeur connue ou sans `ctx["widget_id"]`, tout passe. Sorties : `passed` / `held`.
 - `toggle_state` : `{ "key"?: str }` (défaut `"on"`) — inverse un état on/off runtime propre à ce widget (`console_state.toggle_widget_state(widget_id, key)`, non persisté, cf. `.dev/DECISIONS.md` DEC-06/DEC-12), et sort par la branche correspondant au nouvel état. Sorties : `on` / `off`. Combiné avec `set_color` sur chaque branche, permet de composer un pad "switch"/"toggle" sans notion de mode de pad dédiée. Ne fait rien (sort par `off`) si `ctx["widget_id"]` est absent.
 
 ### POST /api/widgets/{widget_id}/trigger
 Exécute le `BlockFlow` du widget immédiatement, in-process (cf. `.dev/DECISIONS.md` DEC-04).
-**Corps** : `{ "context"?: {} }` — contexte initial (ex. `{"v": 1.0}` pour un fader). `widget_id`/`view_id`/`project_id`/`trigger_source` (toujours `"http"` sur ce endpoint ; `"midi"` pour un contrôle physique, `"osc"` pour un message OSC) y sont injectés automatiquement par le serveur (utilisable par les blocs, ex. `set_color`/`toggle_state`/`route_by_trigger_source` ci-dessus) — inutile de les passer soi-même, une valeur fournie dans `context` serait de toute façon écrasée. Même injection pour un déclenchement physique MIDI (`midi_dispatch.py`), avec `trigger_source: "midi"`.
+**Corps** : `{ "context"?: {}, "wait"?: bool }` — contexte initial (ex. `{"v": 1.0}` pour un fader). `widget_id`/`view_id`/`project_id`/`trigger_source` (toujours `"http"` sur ce endpoint ; `"midi"` pour un contrôle physique, `"osc"` pour un message OSC) y sont injectés automatiquement par le serveur (utilisable par les blocs, ex. `set_color`/`toggle_state`/`route_by_trigger_source` ci-dessus) — inutile de les passer soi-même, une valeur fournie dans `context` serait de toute façon écrasée. Même injection pour un déclenchement physique MIDI (`midi_dispatch.py`), avec `trigger_source: "midi"`.
+`wait` (défaut `true`) : attendre la fin du flow, donc la fin du son qu'il joue, et rendre son journal. À `false`, la réponse est un **204** vide dès que le flow est lancé : c'est ce qu'envoie le Player, car un navigateur ne garde que six requêtes ouvertes à la fois.
 **Réponse 200**
 ```json
 {
@@ -214,7 +225,7 @@ Exécute le `BlockFlow` du widget immédiatement, in-process (cf. `.dev/DECISION
   "context": { "v": 1.0, "message": "..." }
 }
 ```
-`steps` est le journal d'exécution dans l'ordre de complétion (utile en dev ; le Player n'en aura pas besoin). Une erreur dans un bloc (type inconnu, exception) apparaît dans `error` sans interrompre le reste du flow.
+`steps` est le journal d'exécution dans l'ordre de complétion (c'est ce qu'affiche le panneau *Tester*). Une erreur dans un bloc (type inconnu, exception) apparaît dans `error` sans interrompre le reste du flow.
 Diffuse aussi `{"type": "widget_triggered", "widget_id": int}` à tous les clients `/ws` connectés (cf. §Live plus bas), juste avant d'exécuter le flow — même chose pour un appui MIDI ou OSC. Si `context` contient `v` (un fader ou un knob bougé à l'écran), diffuse ensuite `{"type": "widget_value", "widget_id": int, "v": …}`, toujours avant le flow.
 **404** si le widget n'existe pas.
 
@@ -251,12 +262,31 @@ Détection réelle des sorties audio matérielles disponibles (`sounddevice.quer
 **Réponse 200** : `[{ "index": int, "name": str, "is_default": bool }, ...]`
 
 ### GET /api/audio/output-device
-État courant du réglage global (pas persisté — revient au défaut système au redémarrage du serveur).
-**Réponse 200** : `{ "device": int | str | null }` (`null` = sortie système par défaut)
+La sortie choisie, gardée d'un démarrage à l'autre par le nom de l'appareil (son `index` peut changer).
+**Réponse 200** : `{ "device": int | null, "missing": str | null }`. `device` : son numéro en ce moment, `null` = la sortie par défaut du système. `missing` : le nom de la sortie choisie si elle n'est pas là ; le son sort alors par celle par défaut.
 
 ### PUT /api/audio/output-device
-**Corps** : `{ "device": int | str | null }`
-Change la sortie matérielle utilisée par **tous** les blocs `audio_output` (réglage unique pour tout le process, pas par bloc — cf. `.dev/DECISIONS.md`).
+**Corps** : `{ "device": int | null }`, un `index` de `GET /api/audio/output-devices`.
+Change la sortie matérielle de **toutes** les lectures, à partir de la suivante. **200** : la même réponse que `GET`. **400** si ce numéro n'existe pas. **507** si le choix n'a pas pu être enregistré : il vaut jusqu'au redémarrage.
+
+### GET /api/audio/levels?project_id={id}
+Le niveau perçu des sons d'un projet (ceux que ses blocs jouent et que ses scripts nomment en entier). Répond tout de
+suite : un son pas encore mesuré est rendu `pending` et mesuré en arrière-plan, la page redemande.
+**Réponse 200** : `{ "target": float, "sounds": [{ "file": str, "state": str, "sound": str | null, "lufs": float | null, "proposal": float, "gain": float | null, "here": bool }, ...] }`
+- `state` : `measured`, `pending`, `silent`, `missing`, `unreadable`, ou `unused` (corrigé, mais plus utilisé par le projet)
+- `sound` : l'empreinte du contenu, à repasser à `remove`
+- `proposal` : la correction proposée en dB, 0 = rien à proposer ; `gain` : celle acceptée, `null` s'il n'y en a pas
+- `here` : la correction appartient à ce projet (sinon à un autre, et elle s'applique quand même)
+
+**404** si le projet n'existe pas.
+
+### POST /api/audio/levels/accept
+**Corps** : `{ "project_id": int, "files": [str, ...] }`. Garde la correction proposée pour ces fichiers ; un fichier
+pas encore mesuré, ou sans proposition, est ignoré. **200** : la même réponse que `GET`.
+
+### POST /api/audio/levels/remove
+**Corps** : `{ "project_id": int, "sounds": [str, ...] }`. Retire la correction de ces sons **dans tous les projets**.
+**200** : la même réponse que `GET`, pour `project_id`.
 
 ### GET /api/audio/channels
 Liste des noms de canaux (groupes logiques, cf. `audio_output`) déjà utilisés dans au moins un `BlockFlow` — pour peupler un sélecteur plutôt que de taper un nom à la main.
@@ -270,13 +300,16 @@ Parcourt `AUDIO_FILES_DIR` (variable d'env, défaut : le dossier `audio` du doss
 ### POST /api/audio/files/upload
 Importe un fichier depuis l'ordinateur de l'opérateur ("Depuis cet ordinateur", même principe que padloom v1) — `multipart/form-data`, champ `file`. Champ optionnel `dir` (dossier relatif, racine par défaut). Jamais d'écrasement : renommage `_1`/`_2`/... en cas de collision de nom. Taille max : `MAX_AUDIO_UPLOAD_MB` (défaut 200 Mo).
 **Réponse 201** : `{ "name": str, "path": str, "is_dir": false }` — `path` (relatif à `AUDIO_FILES_DIR`) réutilisable tel quel comme valeur du champ `file`.
-**415** si l'extension n'est pas dans `.mp3 .wav .ogg .flac .aiff .aif .m4a`. **413** si le fichier dépasse la limite. **400** si `dir` est invalide.
+**415** si l'extension n'est pas dans `.mp3 .wav .ogg .flac .aiff .aif`, ou si le contenu ne s'ouvre pas : rien n'est gardé, et `detail` dit quoi faire. **413** si le fichier dépasse la limite. **400** si `dir` est invalide.
 
 ### POST /api/audio/files/folder
 `multipart/form-data` : `dir` (parent, défaut racine), `name`. Crée le dossier. **201** `{ name, path, is_dir: true }`. **400** nom/chemin invalide.
 
 ### POST /api/audio/files/move
-`multipart/form-data` : `path`, `dir` (destination), `name` (optionnel, renomme). Fichier ou dossier ; jamais d'écrasement. **200** `{ name, path, is_dir }`. **400** chemin invalide, **409** le nom existe déjà, **415** extension non audio.
+`multipart/form-data` : `path`, `dir` (destination), `name` (optionnel, renomme). Fichier ou dossier ; jamais d'écrasement. Le chemin est réécrit dans tous les blocs qui le portent : pads, séquences, modèles de vue et versions gardées, de tous les projets. Si la base refuse, le fichier garde son nom. **200** `{ name, path, is_dir, "usage" }`, `usage` ayant la forme ci-dessous : les blocs réécrits, et les scripts à changer à la main. **400** chemin invalide, **409** le nom existe déjà ou le dossier ne se renomme pas (`projection`), **415** extension non audio.
+
+### GET /api/audio/files/usage?path={relatif}
+Ce qui joue ce fichier, ou ceux de ce dossier. **200** : `{ "blocks": int, "places": [str, ...], "scripts": [str, ...] }` : le nombre de blocs, où ils sont, et où un script écrit ce nom en entier. **400** chemin invalide.
 
 ### DELETE /api/audio/files?path={relatif}
 Supprime un fichier ou un dossier vide. **204**. **400** chemin invalide, **409** dossier non vide.
@@ -286,6 +319,9 @@ Supprime un fichier ou un dossier vide. **204**. **400** chemin invalide, **409*
 ## Projection
 
 Les images et les vidéos projetées, la caméra, et l'écran du public (pack `projection`).
+
+### GET /api/projection/usage?name={nom}
+Ce qui projette cette image ou cette vidéo. **200** : la même forme que `GET /api/audio/files/usage`.
 
 ### GET /api/projection/images
 La bibliothèque, commune à tous les projets. **200** : `[{ "id": "projection/affiche.jpg", "name": "affiche.jpg", "url": str, "size": octets }]`. `id` est la valeur du champ `image` d'un bloc `project_image`.
@@ -439,9 +475,32 @@ Liste des devices du projet.
 **Réponse 204** — supprime aussi en cascade les `Fixture` qui référencent ce device.
 
 ### GET /api/dmx/devices/{device_id}/state
-État courant du buffer DMX du device (512 valeurs, canal 1 à l'index 0) — pour l'état initial du Player au chargement, avant que le WebSocket ne prenne le relais en direct (cf. `backend/outputs/dmx.py::get_channels`). Buffer en mémoire process, pas persisté : toujours à zéro juste après un redémarrage du serveur, même si des Scenes existent.
+État courant du buffer DMX du device (512 valeurs, canal 1 à l'index 0) — pour l'état initial du Player au chargement, avant que le WebSocket ne prenne le relais en direct (cf. `backend/outputs/dmx.py::get_channels`). Buffer en mémoire process, pas persisté : toujours à zéro juste après un redémarrage du serveur, même si des Scenes existent. La lumière d'avant se remet par le WebSocket de la *Table lumière*, ci-dessous.
 **Réponse 200** : `[int, ...]` (512 entrées)
 **404** si le device n'existe pas.
+
+### GET /api/dmx/patch-alerts?project_id={id}
+Les projecteurs du projet qui se marchent dessus : ceux qui partagent des canaux sur un même device, ceux qui dépassent 512, puis les groupes à la même adresse. Une liste vide si tout va bien.
+**Réponse 200** : `[{ "projecteurs": [id, ...], "texte": str, "a_corriger": bool }]`. `texte` est la phrase à afficher. `a_corriger` est faux quand les projecteurs ont le même canal de base et les mêmes rôles, un partage souvent voulu.
+
+### GET /api/dmx/in-place?project_id={id}
+La lumière en place sur les projecteurs du projet, sous la forme d'une mémoire : tous leurs canaux, éteints compris, à la valeur demandée avant le général.
+**Réponse 200** : `[{ "device_id": int, "channel": 1-512, "value": 0-255 }]`.
+
+### WebSocket /ws/dmx/preview
+L'essai d'une mémoire depuis la page *Mémoires*. À la fermeture de la connexion, le serveur rend la lumière d'avant.
+
+**Page → serveur** : `{ "canaux": { "<device_id>": { "<1-512>": 0-255 } } }`, la mémoire entière à chaque fois. Seuls les canaux qui ont changé depuis le message précédent partent ; ceux qui n'y sont plus reviennent à leur valeur d'avant. Un canal repris entre-temps par un autre envoi n'est ni renvoyé, ni rendu.
+**Serveur → page**, après chaque message : `{ "erreur": str, "general": 0..1 }`. `erreur` est vide si tout est parti. Un message mal formé n'est pas exécuté du tout.
+
+### WebSocket /ws/dmx/table/{device_id}
+La page *Table lumière*. La connexion est refusée si le device n'existe pas ou n'est pas un périphérique DMX.
+
+**Serveur → page** : l'état complet, tout de suite, puis à chaque changement (20 fois par seconde au plus), et au moins toutes les deux secondes :
+`{ "sortie": [512 × 0-255], "demande": [512 × 0-255], "tenus": { "<device_id>": [canal, ...] }, "general": 0..1, "aveugle": bool, "avant": [{ "date": float, "canaux": int, "general": 0..1 }], "recu": int, "erreur": str }`.
+`sortie` est ce qui part vers les projecteurs, `demande` la même chose avant le général. `tenus` : les canaux changés par la table et que rien n'a repris, sur tous les périphériques. `avant` : les lumières notées avant un redémarrage du serveur, la plus récente d'abord ; `date` en secondes depuis 1970, `canaux` le nombre de canaux allumés, tous périphériques ensemble. `recu` : le `n` du dernier ordre exécuté. `erreur` : pourquoi le dernier ordre a échoué, vide sinon.
+
+**Page → serveur** : `{ "n": int, "canaux": { "<1-512>": 0-255 }, "rendre": bool, "remettre": float | null, "ecarter": bool }`. Seul `n` est attendu, le reste est facultatif. `canaux` règle ces canaux ; `rendre` remet ensuite tous ceux que la table tient sur ce périphérique à leur valeur d'avant. `remettre` remet la lumière d'avant qui porte cette `date`, sur tous ses périphériques, avec son général ; une date inconnue est ignorée. `ecarter` oublie toutes les lumières proposées. Un ordre mal formé n'est pas exécuté du tout.
 
 ### GET /api/midi/ports
 Détection réelle des ports MIDI de sortie disponibles sur la machine (`mido.get_output_names()`) — pour peupler le sélecteur de port dans le formulaire Device plutôt que de saisir un nom à la main. Liste vide si rien n'est branché.
@@ -513,7 +572,7 @@ L'Art-Net est écouté sur `127.0.0.1:SIMU_ARTNET_PORT` (6454), l'OSC sur
 `127.0.0.1:SIMU_OSC_PORT` (9001) ; `0` coupe une écoute.
 
 ### Entrée OSC (INPUTS-01, DEC-71)
-Le serveur écoute un port UDP (`OSC_IN_PORT`, défaut 9000, `0` = inactif ; un port occupé désactive l'entrée sans empêcher le démarrage). Un message (ou bundle) OSC déclenche le flow de chaque widget dont le nœud `trigger` porte `data.osc_address` (chaîne commençant par `/`, jokers `fnmatch` `*` `?` `[]`), avec le contexte `{ v, address, args, widget_id, view_id, project_id, trigger_source: "osc" }` (`v` = premier argument numérique borné 0..1, 1 sans argument). Même règle des Vues actives que le MIDI ; « le dernier gagne » par adresse pendant qu'un flow tourne. L'index des adresses est reconstruit au plus tard 2 s après un changement de flow.
+Le serveur écoute un port UDP (`OSC_IN_PORT`, défaut 9000, `0` = inactif ; un port occupé désactive l'entrée sans empêcher le démarrage). Un message (ou bundle) OSC déclenche le flow de chaque widget dont le nœud `trigger` porte `data.osc_address` (chaîne commençant par `/`, jokers `fnmatch` `*` `?` `[]`), avec le contexte `{ v, previous_v, address, args, widget_id, view_id, project_id, trigger_source: "osc" }` (`v` = premier argument numérique borné 0..1, 1 sans argument ; `previous_v` = la valeur précédente de cette adresse, `null` au premier message). Même règle des Vues actives que le MIDI ; « le dernier gagne » par adresse pendant qu'un flow tourne. L'index des adresses est reconstruit au plus tard 2 s après un changement de flow.
 
 ### GET /api/osc/status
 **Réponse 200** : `{ "port": int|null }` — port d'écoute, `null` si l'entrée est inactive.
@@ -534,7 +593,7 @@ Attend le prochain message OSC reçu (sans le dispatcher) : **200** `{ "address"
 ### WS /ws
 Un seul canal, pas d'authentification ni de filtrage par device (outil local/LAN de confiance). Un client déconnecté est simplement retiré de la liste au prochain envoi manqué (`backend/live.py`).
 
-**Message client → serveur** : `{"type": "hello", "view_id": int}` — le Player l'envoie dès l'ouverture de sa connexion (et à chaque reconnexion, y compris après un `view_changed`) pour déclarer quelle Vue il affiche. Sert à scoper la résolution d'un appui physique MIDI (un `Binding` de kind `midi`) aux Vues réellement affichées à l'écran — plusieurs connexions peuvent déclarer des Vues différentes (plusieurs écrans) ; repli permissif sur toutes les Vues si aucun Player n'est connecté du tout (cf. `.dev/BUGS.md` BUG-013). Déclenche aussi, la première fois que cette Vue devient affichée (0 → 1 connexion), l'exécution de `View.init_script` s'il est configuré (cf. §Vues) — avant la resynchro LED/faders ci-dessous. Tout autre message client est ignoré sans erreur.
+**Message client → serveur** : `{"type": "hello", "view_id": int, "again"?: bool}` (`again` : vrai si cette page s'était déjà déclarée, donc au retour d'une coupure) — le Player l'envoie dès l'ouverture de sa connexion (et à chaque reconnexion, y compris après un `view_changed`) pour déclarer quelle Vue il affiche. Sert à scoper la résolution d'un appui physique MIDI (un `Binding` de kind `midi`) aux Vues réellement affichées à l'écran — plusieurs connexions peuvent déclarer des Vues différentes (plusieurs écrans) ; repli permissif sur toutes les Vues si aucun Player n'est connecté du tout (cf. `.dev/BUGS.md` BUG-013). Déclenche aussi, la première fois que cette Vue devient affichée (0 → 1 connexion), l'exécution de `View.init_script` s'il est configuré (cf. §Vues) — avant la resynchro LED/faders ci-dessous. Tout autre message client est ignoré sans erreur.
 
 Messages diffusés (serveur → client) :
 - `{"type": "dmx_state", "device_id": int, "channels": {"<canal>": <valeur>, ...}}` — après chaque envoi DMX réel réussi (`dmx_output`, `recall_scene`, cible device fixe ou sélection). `channels` ne contient que les canaux modifiés par cet envoi, pas tout le buffer.
@@ -543,9 +602,9 @@ Messages diffusés (serveur → client) :
 - `{"type": "sequence_finished", "sequence_id": int}` — fin naturelle, arrêt explicite ou panic.
 - `{"type": "widget_triggered", "widget_id": int}` — à chaque `POST /api/widgets/{widget_id}/trigger`, **et** à chaque appui physique sur un contrôle MIDI ou OSC lié (cf. §Déclencheurs externes) qui a résolu un widget, avant que son flow s'exécute — même diffusion dans tous les cas, le Player n'a rien à savoir de l'origine du déclenchement.
 - `{"type": "view_changed", "view_id": int}` — après chaque exécution du bloc `switch_view` (§Blocs). Le Player écoutant ce canal navigue automatiquement vers cette vue si ce n'est pas déjà la sienne (`frontend/src/routes/player/[id]/+page.svelte`) — sans ce message, "changer de mode" ne changeait rien à l'écran (cf. `.dev/BUGS.md` BUG-004).
-- `{"type": "widget_value", "widget_id": int, "v": float}` — après un `POST /api/widgets/{widget_id}/trigger` dont le `context` porte `v` (widget continu bougé à l'écran : les autres écrans suivent, ● Enregistrer l'entend), après chaque message OSC qui a résolu un widget, et après un appui physique sur un contrôle MIDI **de type `control_change`** (fader/knob) lié à un widget continu (slider/knob). `v` est la position normalisée (0..1) du contrôle physique ; le widget slider/knob correspondant à l'écran se met à jour pour la refléter, sauf s'il est en cours de manipulation à la souris (signalé par François : sans ça, l'appui physique fonctionnait mais l'affichage ne suivait jamais la position réelle du fader). Jamais diffusé pour une liaison de type `note` (pas de "position" continue à afficher pour un simple appui).
+- `{"type": "widget_value", "widget_id": int, "v": float}` — après un `POST /api/widgets/{widget_id}/trigger` dont le `context` porte `v` (widget continu bougé à l'écran : les autres écrans suivent, ● Enregistrer l'entend), après chaque message OSC qui a résolu un widget, et après un appui physique sur un contrôle MIDI **de type `control_change`** (fader/knob) lié à un widget continu (slider/knob). `v` est la position normalisée (0..1) du contrôle physique, ou `ctx["shown_v"]` si un bloc du flow l'a écrite (geste retenu par `soft_takeover`) ; le widget slider/knob correspondant à l'écran se met à jour pour la refléter, sauf s'il est en cours de manipulation à la souris (signalé par François : sans ça, l'appui physique fonctionnait mais l'affichage ne suivait jamais la position réelle du fader). Aussi à l'ouverture d'une vue, après un *Panic* et après un bloc de niveau à valeur fixe, pour les faders de général et de submaster, et à l'ouverture d'une vue pour les faders derrière un `soft_takeover` : le message porte alors `"from_block": true`, ce n'est pas un geste et ● Enregistrer l'ignore. Jamais diffusé pour une liaison de type `note` (pas de "position" continue à afficher pour un simple appui).
 - `{"type": "widget_color", "widget_id": int, "color": str}` — après chaque exécution du bloc `set_color` (§Blocs). Le widget correspondant (pad, couleur, ...) affiche cette couleur immédiatement, en plus de sa couleur statique configurée (`style.color`, réglable depuis l'inspecteur de vue) — reprend cette dernière au prochain chargement de page, pas de persistance (cf. `.dev/DECISIONS.md` DEC-12).
-- `{"type": "audio_progress", "widget_id": int, "channel": str, "file": str, "elapsed": float, "duration": float, "level": float, "paused": bool, "finished"?: true}` — toutes les 0.25s pendant une lecture déclenchée avec un `widget_id` (`ctx["widget_id"]`, propagé jusqu'au bloc `audio_output`), pour les widgets Meter/AudioPlayer. `file` (chemin tel que configuré sur le bloc `audio_output`) permet à un widget passif de savoir QUOI charger (waveform/métadonnées) sans fichier pré-configuré de son côté. `level` : crête (0..1) sur la dernière tranche de 0.25s. `paused` : distingue un pad en pause (AUDIO-BANK-01) d'un passage silencieux (`level` bas dans les deux cas). Un dernier message avec `finished: true` (`level`/`elapsed` à 0) est diffusé à la fin — lecture terminée naturellement ou annulée (nouvelle lecture exclusive sur le même canal) — pour que les widgets effacent leur affichage. Meter surveille un **groupe de lecture** (`style.channel`, cf. inspecteur de vue) ; AudioPlayer surveille un **pad** (`style.source_widget_id`, vide = la dernière lecture active toutes sources confondues — repris de padloom v1, cf. `.dev/DECISIONS.md` DEC-39) plutôt qu'un groupe. Ces deux règles de résolution vivent depuis R2 dans le widget concerné (`lib/widgets/meter/`, `lib/widgets/audioplayer/`) et non plus dans le composant de rendu générique. Un pad `audio_bank_play` (AUDIO-BANK-01) se surveille lui-même (`audioProgress[widget.id]`, le bloc diffuse toujours son propre `widget_id`) pour sa propre couleur lecture/pause.
+- `{"type": "audio_progress", "widget_id": int, "channel": str, "file": str, "elapsed": float, "duration": float, "start": float, "end": float, "level": float, "paused": bool, "finished"?: true}` — toutes les 0.25s pendant une lecture déclenchée avec un `widget_id` (`ctx["widget_id"]`, propagé jusqu'au bloc `audio_output`), pour les widgets Meter/AudioPlayer. `file` (chemin tel que configuré sur le bloc `audio_output`) permet à un widget passif de savoir QUOI charger (waveform/métadonnées) sans fichier pré-configuré de son côté. `start`/`end` : le passage joué, en secondes dans le fichier (0 et `duration`, sauf pour `audio_excerpt`) ; `elapsed` est toujours une position dans le fichier. `speed` : la vitesse de lecture (1 = normale), par laquelle diviser une durée du fichier pour avoir le temps à attendre. Absents du message de fin. `level` : crête (0..1) sur la dernière tranche de 0.25s. `paused` : distingue un pad en pause (AUDIO-BANK-01) d'un passage silencieux (`level` bas dans les deux cas). Un dernier message avec `finished: true` (`level`/`elapsed` à 0) est diffusé à la fin — lecture terminée naturellement ou annulée (nouvelle lecture exclusive sur le même canal) — pour que les widgets effacent leur affichage. Meter surveille un **groupe de lecture** (`style.channel`, cf. inspecteur de vue) ; AudioPlayer surveille un **pad** (`style.source_widget_id`, vide = la dernière lecture active toutes sources confondues — repris de padloom v1, cf. `.dev/DECISIONS.md` DEC-39) plutôt qu'un groupe. Ces deux règles de résolution vivent depuis R2 dans le widget concerné (`lib/widgets/meter/`, `lib/widgets/audioplayer/`) et non plus dans le composant de rendu générique. Un pad `audio_bank_play` (AUDIO-BANK-01) se surveille lui-même (`audioProgress[widget.id]`, le bloc diffuse toujours son propre `widget_id`) pour sa propre couleur lecture/pause.
 
 ---
 
@@ -589,7 +648,7 @@ Une séquence est une timeline de **blocs de la bibliothèque** positionnés dan
 
 **Corps (création)** : `{ "name": str, "project_id": int, "tracks": [{ "id": str, "name"?: str, "muted"?: bool, "color"?: str }], "blocks": [{ "id": str, "track_id": str, "name"?: str, "timing_mode"?: "absolute"|"relative", "start"?: float, "duration"?: float, "relative_to"?: str, "relative_offset"?: float, "type": str, "config"?: {} }] }`.
 - `timing_mode: "relative"` : `start` (ignoré en entrée) est recalculé = fin de `relative_to` (`start + duration`) + `relative_offset`, jamais avant 0 ; les chaînes de blocs relatifs sont résolues, et `start` est toujours à jour dans la réponse et en base. Un bloc `relative` qui pointe vers un bloc inconnu, une piste inconnue, des ids dupliqués ou une dépendance circulaire → **422**.
-- **Fondu par défaut = durée du bloc** pour `dmx_output`, `recall_scene` et `audio_set_volume` si `config.fade` est absent (`fade: 0` explicite = instantané). Une piste `muted` n'est jamais jouée.
+- **Fondu par défaut = durée du bloc** pour `dmx_channels`, `dmx_roles`, `recall_scene` et `audio_set_volume` si `config.fade` est absent (`fade: 0` explicite = instantané). `recall_scene_up_down` garde toujours ses deux temps ; repris en cours de bloc (pause, saut), chacun ne dure que ce qui en reste. Une piste `muted` n'est jamais jouée.
 
 - `GET /api/sequences?project_id=` · `POST /api/sequences` · `GET|PATCH|DELETE /api/sequences/{id}` (`PATCH` : `name`/`tracks`/`blocks`, listes remplacées en entier ; `DELETE` arrête la séquence si elle tourne) · `POST /api/sequences/{id}/duplicate`.
 - `POST /api/sequences/{id}/play` : corps optionnel `{ "loop"?: bool, "from_pos"?: float }`. Relance depuis `from_pos` si déjà en cours. Renvoie le statut.
@@ -637,7 +696,9 @@ liste d'ids), `"creatable": true` (autorise une valeur absente de la liste, ex. 
 pas encore utilisé), `"filter": {"attribut": [valeurs]}` (ne propose que les entités dont cet
 attribut a l'une des valeurs — remplace `device_kinds`, ex. `{"kind": ["dmx_artnet", "dmx_usb"]}`).
 
-N'importe quel champ peut porter `"hint": "..."` (texte d'aide sous le champ, cf. DEC-20) ; un
+N'importe quel champ peut porter `"hint": "..."` (texte d'aide sous le champ, cf. DEC-20) ; si un champ `ref`
+a le droit de rester vide, son aide commence par « Vide » (« Vide = … »), sinon la vérification avant
+spectacle le signale ; un
 `text` peut porter `"multiline": true` (remplace l'ancien type `textarea`) ; un `number` des bornes
 `"min"`/`"max"` ; un `select` des `"option_labels": {"valeur": "Libellé affiché"}` (la valeur
 stockée ne change pas, seul l'affichage, cf. DEC-63). Un `json` qui est une liste de dictionnaires peut
@@ -751,6 +812,115 @@ Une macro n'est **pas une transaction** : ce qui a été commité avant l'erreur
 macro a modifiées sont annoncées sur le WebSocket : `{"type": "view_reload", "view_ids": [...]}`.
 Le Player relit sa structure, l'éditeur propose de recharger. Rien n'est envoyé si la macro n'a
 touché aucune vue.
+
+---
+
+## Vérification avant spectacle
+
+### GET /api/verification/{project_id}
+Pack `verification`. Ce qui empêcherait de jouer ce projet. Lit seulement : rien n'est déclenché ni envoyé.
+
+```json
+{
+  "problemes": [{ "texte": "Lecture audio : le fichier « orage.wav » est introuvable", "lieu": "Vue « Régie » → Orage (#2)", "lien": "/widgets/2/blocks" }],
+  "non_verifiables": [{ "texte": "Univers DMX Art-Net", "lieu": "Périphériques → Face", "lien": "/devices" }],
+  "verifies": ["Vues : 1, blocs regardés : 4", "Fichiers présents : 1"]
+}
+```
+
+`lien` : la page qui corrige, vide s'il n'y en a pas. `non_verifiables` : les périphériques qui ne visent pas un
+port de l'ordinateur. **404** si le projet n'existe pas.
+
+---
+
+## Chronomètre de représentation
+
+Pack `base`. Un chronomètre par projet, désigné par n'importe laquelle de ses vues. Il survit à un
+redémarrage.
+
+### GET /api/chronometre/{view_id}
+**200** : `{ "en_marche": bool, "secondes": float }`. `secondes` est la durée écoulée au moment de la réponse.
+**404** si la vue n'existe pas.
+
+### POST /api/chronometre/{view_id}/{action}
+`action` : `start` (démarre ou reprend), `stop`, `reset`. **200** : le nouvel état, même forme. Demander ce qui est
+déjà le cas ne change rien, et `reset` est ignoré tant que le chronomètre tourne. **422** pour une autre action.
+**507** si l'état n'a pas pu être écrit à côté de la base : il est appliqué quand même, jusqu'au prochain
+redémarrage.
+
+---
+
+## Signaux
+
+Pack `signaux`. Un poste est désigné par son projet et son nom, sans tenir compte des majuscules ni des espaces
+autour. Rien n'est gardé au redémarrage. Les ordres passent par le WebSocket, donc aussi spectacle verrouillé.
+
+### GET /api/signaux/postes
+Les postes de tous les projets, un par nom. **200** : `[{ "projet_id": int, "projet": str, "nom": str }]`.
+
+### GET /api/signaux/reseau?port={port}
+L'adresse à donner à un téléphone quand la page est ouverte en `localhost`. **200** : `{ "ip": str | null, "port": int | null }`.
+`ip` : l'adresse de l'ordinateur sur le réseau, `null` s'il n'est relié à aucun. `port` : le premier qui répond à cette
+adresse, entre celui de la requête (facultatif) et celui du serveur ; `null` si aucun ne répond.
+
+### WebSocket /ws/signaux/regie?vue={id}&poste={nom}
+Le poste `nom` du projet de cette vue ; fermé si la vue n'existe pas. L'état entier part à la connexion, à chaque
+changement et toutes les secondes :
+`{ "t": secondes, "signal": "repos" | "prepare" | "top", "geste": str, "depuis": secondes, "telephones": int, "recus": int, "prets": int }`.
+`t` est l'heure du serveur, sur sa propre horloge. `geste` identifie l'envoi. `telephones` : ceux dont l'écran est
+visible et qui répondent encore ; parmi eux, `recus` affichent ce geste et `prets` y ont répondu.
+
+Pour envoyer : `{ "signal": "repos" | "prepare" | "top", "geste": str, "t": secondes }`. `geste` est un identifiant
+neuf, choisi par l'appelant, de 40 caractères au plus : l'envoi est pris quand l'état le renvoie. `t` est l'heure du
+serveur au moment de l'appui ; un ordre vieux de plus de trois secondes est ignoré. Un message illisible aussi.
+
+### WebSocket /ws/signaux/telephone?projet={id}&poste={nom}&tel={identifiant}
+Même rythme : `{ "t", "signal", "geste", "depuis", "pret": bool, "existe": bool, "ecrans": bool, "presents", "moi", "autres" }`. `pret` : ce téléphone a répondu à
+ce geste. `existe` à `false` : aucun widget *Signal* ne porte ce nom dans ce projet. `tel`, de 40 caractères au plus,
+est choisi par le téléphone et reste le même après un rechargement.
+
+`presents`, `moi` et `autres` ont la forme de `/ws/signaux/messages`, plus bas. `autres` : les messages des widgets des autres
+postes, le plus ancien d'abord. `moi` : le « Problème » des téléphones de ce poste, qu'ils partagent. `presents` : les widgets
+*Messages* ouverts. `ecrans` à `false` : le projet n'a aucun widget *Messages* avec un nom.
+
+Le téléphone répond à chaque message, et à chaque changement de son côté, par
+`{ "visible": bool, "geste": str, "pret": str, "affiche": [geste], "vu": [geste], "t": secondes }` : le geste affiché, celui
+auquel il a répondu, les messages à l'écran et ceux qu'on a touchés. `pret` n'est compté que pour le « Prépare-toi » en cours.
+Sans `affiche`, le téléphone ne compte que pour les signaux. Avec un `t` vieux de plus de trois secondes, la réponse est ignorée.
+Muet plus de quatre secondes, il n'est plus compté.
+
+Pour envoyer « Problème » : `{ "message": "probleme", "geste", "t" }`. Pour le retirer : `{ "message": "", "geste", "t", "vise" }`,
+où `vise` est le geste du « Problème » en place ; s'il a été remplacé entre-temps, rien n'est retiré.
+
+### WebSocket /ws/signaux/messages?vue={id}&poste={nom}
+Les messages entre les postes d'un projet (widget *Messages*) ; fermé si la vue n'existe pas. Même rythme :
+`{ "t", "presents": [nom], "moi": { "message", "geste", "depuis", "affiche": [nom], "vus": [nom] } | null, "autres": [{ "de": nom, "message", "geste", "depuis", "vu": bool }] }`.
+`message` vaut `"pret"`, `"attends"`, `"probleme"`, `"retard"`, ou `""` dans `moi` s'il a été retiré. `presents` : les autres
+postes, téléphones compris, dont l'écran est visible et qui répondent encore. `moi` : le dernier message de ce poste, ceux qui l'affichent et
+ceux qui l'ont vu, avec `"Plateau (1 sur 2)"` si une partie seulement des écrans du poste l'a fait ; `null` si rien n'a été envoyé
+depuis le démarrage. `autres` : le message en place de chaque autre
+poste, et si celui-ci l'a vu ; le « Problème » d'un téléphone vient en plus, avec `"de": "Plateau (téléphone)"`. Le message d'un poste dont le widget n'existe plus n'est pas donné.
+
+Pour envoyer : `{ "message", "geste", "t" }`, avec les règles des signaux pour `geste` et `t` ; `"message": ""` retire.
+L'écran répond à chaque état, et à chaque changement de son côté, par
+`{ "visible": bool, "affiche": [geste], "vu": [geste] }` : les gestes à l'écran, et ceux qu'on a touchés. Muet plus de
+quatre secondes, il n'est plus compté.
+
+---
+
+## Verrou de spectacle
+
+Pack `verrou`. Tant que le verrou est mis, toute requête qui modifie (`POST`, `PUT`, `PATCH`, `DELETE`)
+reçoit **423** : `{ "detail": "Spectacle verrouillé : …" }`. Passent quand même : les lectures ; les `POST`
+dont l'adresse finit par `trigger`, `play`, `pause`, `resume`, `stop` ou `seek` ; ce qui est envoyé par une
+page `/player/…` (en-tête `Referer`) ; et `PUT /api/verrou`. Le WebSocket n'est pas concerné.
+
+### GET /api/verrou
+**200** : `{ "verrouille": bool }`. Un seul état pour tous les projets, gardé au redémarrage.
+
+### PUT /api/verrou
+**Corps** : `{ "verrouille": bool }`. **200** : le nouvel état. **507** si l'état n'a pas pu être écrit à côté
+de la base : il est appliqué quand même, jusqu'au prochain redémarrage.
 
 ---
 

@@ -15,6 +15,7 @@
 	// cf. `registry.ts`) : c'est ainsi que le navigateur de fichiers audio est arrivé, sans que
 	// le noyau ait à le connaître. Sans pack pour le rendre, on retombe sur un champ texte.
 
+	import { tick } from 'svelte';
 	import CodeEditor from '$lib/components/CodeEditor.svelte';
 	import { entitiesOf, filterEntities, loadEntities } from '$lib/entities.svelte';
 	import { fieldComponent } from './registry';
@@ -136,6 +137,16 @@
 
 	const selected = $derived(Array.isArray(value) ? (value as (number | string)[]) : []);
 	const isKnownRef = $derived(rows.some((row) => row.id === value));
+
+	// « Nouveau… » choisi, ou nom en cours de frappe : le champ de saisie reste là même quand le texte
+	// passe par un nom de la liste (« musique » en tapant « musique 2 »).
+	let creating = $state(false);
+	let newName = $state<HTMLInputElement>();
+	async function chooseNew() {
+		creating = true;
+		await tick();
+		newName?.select(); // le premier caractère tapé remplace l'ancien nom
+	}
 </script>
 
 {#if field.type === 'text'}
@@ -300,9 +311,11 @@
 	{/if}
 {:else if field.type === 'ref'}
 	<select
-		value={isKnownRef ? value : ''}
+		value={creating ? NEW : isKnownRef ? value : ''}
 		onchange={(e) => {
-			if (e.currentTarget.value !== NEW) onChange(coerceId(e.currentTarget.value));
+			if (e.currentTarget.value === NEW) return void chooseNew();
+			creating = false;
+			onChange(coerceId(e.currentTarget.value));
 		}}
 	>
 		<option value="">— choisir —</option>
@@ -313,12 +326,16 @@
 			<option value={NEW}>Nouveau…</option>
 		{/if}
 	</select>
-	{#if field.creatable && !isKnownRef}
+	{#if field.creatable && (creating || !isKnownRef)}
 		<input
+			bind:this={newName}
 			type="text"
 			value={(value as string) ?? ''}
 			placeholder={field.placeholder}
-			oninput={(e) => onChange(e.currentTarget.value)}
+			oninput={(e) => {
+				creating = true;
+				onChange(e.currentTarget.value);
+			}}
 		/>
 	{/if}
 	{#if rows.length === 0 && !field.creatable}

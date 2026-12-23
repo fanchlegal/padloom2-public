@@ -16,6 +16,14 @@ export interface Fixture {
 	project_id: number;
 }
 
+// Des projecteurs qui se marchent dessus (`patch.py`), avec la phrase à afficher telle quelle.
+export interface PatchAlert {
+	projecteurs: number[];
+	texte: string;
+	/** Faux : même adresse et mêmes rôles, un groupe souvent voulu. */
+	a_corriger: boolean;
+}
+
 // Modèle de projecteur réutilisable (bibliothèque globale, DEC-66) : les rôles sont COPIÉS dans la
 // fixture à sa création.
 export interface FixtureProfile {

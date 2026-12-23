@@ -5,12 +5,14 @@ C'est le plus gros pack, et le test de la refonte : supprimer ce dossier doit la
 application qui démarre et ne mentionne plus nulle part un projecteur.
 """
 
+import asyncio
+
 # Aliasé : sans ça, le nom `entities` du noyau masquerait le sous-module `entities` de ce
 # pack pour ses propres imports relatifs (collision classique paquet/module de même nom).
 import entities as entity_registry
 import extensions
 
-from . import effects, entities as dmx_entities, grand_master, router, state, submasters, transport
+from . import effects, entities as dmx_entities, faders, grand_master, patch, relance, router, state, submasters, transport
 from .api import DmxApi
 from .effects_api import EffectApi
 
@@ -20,8 +22,6 @@ async def _panic(session) -> None:
 
     Reçoit la session de l'exécution en cours (cf. `extensions.register_panic`) : ouvrir la
     sienne noircirait les périphériques d'une autre base que celle où le panic a été déclenché."""
-    import asyncio
-
     from sqlmodel import select
 
     from models import Device
@@ -44,6 +44,7 @@ async def _panic(session) -> None:
             await api._send_now(device, blackout)
         except Exception:
             pass  # un device injoignable (USB débranché) ne doit pas empêcher de noircir les autres
+    await faders.show(session)  # général à fond, submasters à zéro : les faders le montrent
 
 
 async def _sequence_stopped(sequence_id: int) -> None:
@@ -53,8 +54,18 @@ async def _sequence_stopped(sequence_id: int) -> None:
     await effects.stop_owned(sequence_id)
 
 
+def _on_server_loop(coroutine) -> None:
+    """Attend `coroutine`, depuis le fil de `view_shown`, sur la boucle du serveur. Écrire aux écrans d'un autre
+    fil casse leur liaison si le serveur y écrit au même moment (BUG-129). Pas de serveur (tests) : une boucle à soi."""
+    if _loop is not None and _loop.is_running():
+        asyncio.run_coroutine_threadsafe(coroutine, _loop).result()
+    else:
+        asyncio.run(coroutine)
+
+
 def _on_view_shown(session, view_id: int) -> None:
-    """Repousse la couleur COURANTE des projecteurs suivis par les widgets de cette vue.
+    """Repousse la couleur COURANTE des projecteurs suivis par les widgets de cette vue, et le niveau
+    réel de ses faders de général et de submaster.
 
     Sans ça, un pad qui reflète un projecteur garderait sa couleur configurée jusqu'au
     prochain envoi DMX fortuit (cf. BUG-019). Le noyau nous prévient qu'une vue s'affiche ;
@@ -71,21 +82,37 @@ def _on_view_shown(session, view_id: int) -> None:
         if fixture is None:
             continue
         rgb = fixture_color(fixture)
-        if rgb != (0, 0, 0):  # projecteur éteint : on laisse la couleur configurée du widget
+        # Projecteur éteint : on laisse la couleur configurée du widget. Sans elle, on éteint, sinon le
+        # bouton garderait la couleur que lui avait donnée la vue d'avant.
+        if rgb != (0, 0, 0) or not widget.style.get("color"):
             extensions.led_set(session, widget.id, rgb)
+    # Après le pack MIDI (`first=True`) : la position d'un fader physique ne dit pas le niveau qui sort.
+    _on_server_loop(faders.show(session, {view_id}))
+
+
+def _show_check(report) -> None:
+    """La vérification avant spectacle : les projecteurs qui se marchent dessus. Un groupe voulu va
+    dans ce qui est vérifié : compté comme un problème à chaque spectacle, il ferait ignorer les vrais."""
+    for alert in patch.alerts(dmx_entities.fixtures(report.session, report.project_id)):
+        if alert.a_corriger:
+            report.problem(alert.texte, ("Projecteurs", "/p/fixtures"))
+        else:
+            report.ok(alert.texte)
 
 
 _resender = None
+_loop: asyncio.AbstractEventLoop | None = None
 
 
 async def start() -> None:
-    import asyncio
-
-    global _resender
+    global _loop, _resender
+    _loop = asyncio.get_running_loop()
     _resender = asyncio.create_task(transport.resend_artnet_forever())
+    relance.start()
 
 
 def stop() -> None:
+    relance.stop()
     if _resender is not None:
         _resender.cancel()
 
@@ -109,11 +136,13 @@ def setup(app) -> None:
     )
     entity_registry.register(
         "scene", dmx_entities.list_scenes, dmx_entities._validate_scene,
-        label="Mémoires", fields=dmx_entities._SCENE_FIELDS, editable=True,
+        label="Mémoires", fields=dmx_entities._SCENE_FIELDS, editable=True, page="/p/memoires",
     )
     extensions.on("panic", _panic)
+    extensions.on("show_check", _show_check)
     extensions.on("sequence_stopped", _sequence_stopped)
     extensions.register_pl_api("dmx", DmxApi)
     extensions.register_pl_api("effects", EffectApi)
     if app is not None:
         app.include_router(router.router)
+        app.include_router(router.live_router)

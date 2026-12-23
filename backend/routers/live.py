@@ -13,6 +13,8 @@ from services.views import get_view
 
 router = APIRouter()
 _logger = logging.getLogger("routers.live")
+# Les vues dont le script de démarrage a tourné depuis que CE serveur est lancé.
+_started: set[int] = set()
 
 
 @router.websocket("/ws")
@@ -46,7 +48,11 @@ async def websocket_endpoint(websocket: WebSocket, session: Session = Depends(ge
                 # 2e écran déjà sur la même vue ni à chaque "hello" redondant.
                 view_was_active = view_id in live.active_view_ids()
                 live.set_active_view(websocket, view_id)
-                if not view_was_active:
+                # Un écran qui revient d'une coupure (`again`) n'ouvre pas la vue : relancer son script
+                # en plein spectacle remettrait son état de départ. Après un redémarrage du serveur
+                # si, l'état que ce script avait posé est perdu.
+                if not view_was_active and not (data.get("again") and view_id in _started):
+                    _started.add(view_id)
                     try:
                         await run_init_script(session, get_view(session, view_id))
                     except Exception:

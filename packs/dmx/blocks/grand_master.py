@@ -1,6 +1,6 @@
 """Niveau général de la sortie DMX — le 9e fader d'un APC mini (GRANDMASTER-01)."""
 
-from .. import grand_master
+from .. import faders, grand_master
 
 BLOCK = {
     "kind": "grand_master",
@@ -34,4 +34,6 @@ async def run(ctx, config, pl):
     else:
         level = float(ctx.get("v", 0))
     await grand_master.set_level(pl, level)
+    if config.get("source", "v") == "fixed":
+        await faders.show(pl.session)
     return "default"

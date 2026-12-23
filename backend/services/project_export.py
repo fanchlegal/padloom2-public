@@ -1,9 +1,13 @@
-"""Export d'un projet en archive zip : `project.json` + les fichiers audio qu'il utilise (`audio/...`).
+"""Export d'un projet en archive zip : `project.json` + les fichiers qu'il utilise (`audio/...`).
 Cf. DEC-69."""
 
+import ast
+import os
 import subprocess
 import tempfile
+import warnings as python_warnings
 import zipfile
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -79,6 +83,52 @@ def _nested_block_configs(data) -> list[tuple[str, dict]]:
     return found
 
 
+def scripts_in(data) -> Iterator[str]:
+    """Le code rangé en profondeur dans un blob : un bloc Script, d'un pad ou d'une séquence, ou une macro."""
+    if isinstance(data, list):
+        for item in data:
+            yield from scripts_in(item)
+    elif isinstance(data, dict):
+        for key, value in data.items():
+            if key == "code" and isinstance(value, str):
+                yield value
+            else:
+                yield from scripts_in(value)
+
+
+def quoted_in(code: str) -> set[str]:
+    """Les textes écrits entre guillemets dans un script. Un nom fabriqué en route (`f"{n}.wav"`) n'y est
+    pas, un script qui ne se lit pas non plus : il ne tournerait pas."""
+    try:
+        with python_warnings.catch_warnings():
+            python_warnings.simplefilter("ignore")  # un « \\d » mal échappé n'est pas notre affaire
+            tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+def _files_named_in(codes: list[str], warnings: list[str]) -> list[str]:
+    """Les fichiers que les scripts nomment : ceux dont le nom existe dans un magasin déclaré. Un nom qui
+    n'y est pas n'est peut-être pas un fichier, on n'en dit rien."""
+    directories = list(extensions.file_stores().values())
+    found = []
+    for name in sorted(set().union(*map(quoted_in, codes))):
+        path = Path(name)
+        # `os.path.isfile` et non `Path.is_file` : un texte trop long pour être un nom rend False.
+        if path.is_absolute():
+            if os.path.isfile(path):
+                warnings.append(f"Un script désigne « {name} » par son chemin complet : non exporté")
+        elif ".." not in path.parts and any(os.path.isfile(d / path) for d in directories):
+            found.append(name)
+    if found:
+        warnings.append(
+            f"Nommé dans un script : {', '.join(f'« {n} »' for n in found)}. Exporté, mais si l'import doit "
+            "le renommer, le script gardera l'ancien nom : l'import dira lequel corriger"
+        )
+    return found
+
+
 def _archive_file_paths(archive) -> list[tuple[str, Path]]:
     """(nom, dossier source) pour chaque fichier listé dans l'archive. Un seul magasin déclaré
     en pratique (les sons) ; on prend le premier qui contient réellement le fichier."""
@@ -124,12 +174,15 @@ def build_archive(session: Session, project_id: int) -> tuple[ProjectArchive, li
 
     views = []
     blocks: list[tuple[str, dict]] = []
+    codes: list[str] = []
     for view in session.exec(where(View).where(View.is_template == False)).all():  # noqa: E712
         widgets = []
+        codes.append(view.init_script or "")
         for widget in view.widgets:
             flow = widget.block_flow.graph_data if widget.block_flow else None
             for node in (flow or {}).get("nodes", []):
                 blocks.append((node.get("type", ""), node.get("data", {})))
+            codes += scripts_in(flow)
             widgets.append(
                 ArchiveWidget(
                     id=widget.id,
@@ -160,7 +213,10 @@ def build_archive(session: Session, project_id: int) -> tuple[ProjectArchive, li
     # leur forme — `{type, config}` — plutôt qu'au `kind` de l'entité, que le noyau ignore.
     for entity in entities:
         blocks += _nested_block_configs(entity.data)
+        codes += scripts_in(entity.data)
 
+    files = _referenced_files(blocks, warnings)
+    files += [name for name in _files_named_in(codes, warnings) if name not in files]
     archive = ProjectArchive(
         exported_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         project=ArchiveProject(name=project.name),
@@ -170,7 +226,7 @@ def build_archive(session: Session, project_id: int) -> tuple[ProjectArchive, li
         ],
         entities=[ArchiveEntity(id=e.id, kind=e.kind, name=e.name, data=e.data) for e in entities],
         views=views,
-        audio=_referenced_files(blocks, warnings),
+        audio=files,
         blocks=_custom_blocks({t for t, _ in blocks}, warnings),
     )
     return archive, warnings

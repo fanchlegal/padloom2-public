@@ -55,6 +55,9 @@
 		try {
 			await ed.flush();
 			ed.open(pid, await simuApi.readShow(pid));
+			// Tout de suite : à la première lecture le projet fait foi, et une retouche faite avant
+			// elle serait perdue.
+			void patch.sync();
 			side = null;
 			error = null;
 		} catch (e) {

@@ -15,6 +15,8 @@ class BlockFlowUpdate(BaseModel):
 
 class TriggerRequest(BaseModel):
     context: dict = Field(default_factory=dict)
+    # Faux : répondre 204 dès que le flow est lancé, sans attendre sa fin ni rendre son journal.
+    wait: bool = True
 
 
 class ExecutionStepOut(BaseModel):

@@ -13,6 +13,10 @@ _selected_fixture_ids: set[int] = set()
 # en sortie même après un record_scene — seul le marquage est réinitialisé).
 _programmer_values: dict[tuple[int, int], int] = {}
 _touched: set[tuple[int, int]] = set()
+# Canaux dont la valeur vient d'une mémoire rappelée en aveugle, pas d'un réglage : ils s'enregistrent
+# comme les autres, mais ne sont pas une retouche (cf. `retouched_entries`).
+_recalled: set[tuple[int, int]] = set()
+
 
 def select_fixtures(fixture_ids: list[int], mode: str = "replace") -> set[int]:
     global _selected_fixture_ids
@@ -34,6 +38,7 @@ def set_programmer_value(device_id: int, channel: int, value: int) -> None:
     key = (device_id, channel)
     _programmer_values[key] = value
     _touched.add(key)
+    _recalled.discard(key)
 
 
 # Mode aveugle (blind, cf. DEC-68) : tant qu'il est actif, la sélection courante et le rappel de scène
@@ -42,7 +47,7 @@ def set_programmer_value(device_id: int, channel: int, value: int) -> None:
 # première écriture aveugle de chaque canal, pour « Annuler ».
 _blind = False
 _blind_pending: dict[tuple[int, int], int] = {}
-_blind_undo: dict[tuple[int, int], tuple[int | None, bool]] = {}
+_blind_undo: dict[tuple[int, int], tuple[int | None, bool, bool]] = {}
 
 
 def is_blind() -> bool:
@@ -54,11 +59,18 @@ def enter_blind() -> None:
     _blind = True
 
 
-def blind_write(device_id: int, channel: int, value: int) -> None:
+def blind_write(device_id: int, channel: int, value: int, recalled: bool = False) -> None:
+    """`recalled` : la valeur vient d'une mémoire rappelée, pas d'un réglage."""
     key = (device_id, channel)
-    _blind_undo.setdefault(key, (_programmer_values.get(key), key in _touched))
+    _blind_undo.setdefault(key, (_programmer_values.get(key), key in _touched, key in _recalled))
     _blind_pending[key] = value
     set_programmer_value(device_id, channel, value)
+    if recalled:
+        _recalled.add(key)
+
+
+def is_prepared_blind(device_id: int, channel: int) -> bool:
+    return (device_id, channel) in _blind_pending
 
 
 def leave_blind(apply: bool) -> dict[int, dict[int, int]]:
@@ -68,7 +80,7 @@ def leave_blind(apply: bool) -> dict[int, dict[int, int]]:
     _blind = False
     pending = dict(_blind_pending)
     if not apply:
-        for key, (previous, was_touched) in _blind_undo.items():
+        for key, (previous, was_touched, was_recalled) in _blind_undo.items():
             if previous is None:
                 _programmer_values.pop(key, None)
             else:
@@ -77,6 +89,10 @@ def leave_blind(apply: bool) -> dict[int, dict[int, int]]:
                 _touched.add(key)
             else:
                 _touched.discard(key)
+            if was_recalled:
+                _recalled.add(key)
+            else:
+                _recalled.discard(key)
     _blind_pending.clear()
     _blind_undo.clear()
     by_device: dict[int, dict[int, int]] = {}
@@ -93,7 +109,10 @@ def touched_entries() -> list[dict]:
     ]
 
 
+def retouched_entries() -> list[dict]:
+    """Les canaux touchés à la main, sans ceux qu'un rappel en aveugle a chargés."""
+    return [e for e in touched_entries() if (e["device_id"], e["channel"]) not in _recalled]
+
+
 def clear_touched() -> None:
     _touched.clear()
-
-

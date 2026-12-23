@@ -1,15 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api } from '$lib/api';
+	import { openLive } from '$lib/live/socket';
 	import type { Widget } from '$lib/types';
 	import type { WidgetProps } from '$lib/widgets/contract';
 	import { press, START, titleOf, toggle, type Passage, type Progress } from './state';
 
 	// La liste des passages d'un spectacle, qui suit les pads : toucher un pad de la vue (écran,
-	// MIDI, OSC, horloge) met son passage en cours. Elle ne lance rien elle-même.
+	// MIDI, OSC, horloge) met son passage en cours. Elle ne lance rien elle-même. Sur un second écran,
+	// `source_widget_id` lui fait suivre la conduite d'une autre vue, ses passages comme ses pads.
 	let { widget, interactive = false }: WidgetProps = $props();
 
-	const passages = $derived((widget.style.passages as Passage[] | undefined) ?? []);
+	const sourceId = $derived(widget.style.source_widget_id as number | null | undefined);
+	let source = $state.raw<Widget | null>(null);
+	const passages = $derived(
+		((sourceId ? source : widget)?.style.passages as Passage[] | undefined) ?? []
+	);
 	const label = $derived(widget.style.label ?? '');
 	const storageKey = $derived(`padloom2.conduite.${widget.id}`);
 
@@ -41,48 +47,42 @@
 	});
 
 	$effect(() => {
-		const viewId = widget.view_id;
-		let closed = false;
-		let ws: WebSocket | null = null;
-		let retry: ReturnType<typeof setTimeout>;
+		const followed = sourceId;
+		let viewId = widget.view_id;
 
-		const loadPads = () =>
-			api
-				.getView(viewId)
-				.then((v) => {
-					pads = v.widgets;
-					error = false;
-				})
-				.catch(() => (error = true));
+		const loadPads = async () => {
+			try {
+				if (followed) {
+					source = await api.getWidget(followed);
+					viewId = source.view_id;
+				}
+				pads = (await api.getView(viewId)).widgets;
+				error = false;
+			} catch {
+				error = true;
+			}
+		};
 
 		// Connexion à soi, sans « hello » : le Player garde `widget_triggered` pour le flash des
 		// pads, et une part live de pack qui le prendrait l'en priverait (cf. lib/live/registry).
-		function connect() {
-			const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-			ws = new WebSocket(`${protocol}//${location.host}/ws`);
-			ws.onmessage = (event) => {
-				const message = JSON.parse(event.data);
-				if (message.type === 'view_reload' && message.view_ids?.includes(viewId)) loadPads();
-				if (message.type !== 'widget_triggered') return;
-				const pad = pads.find((w) => w.id === message.widget_id);
-				if (!pad) return;
-				const next = press(passages, progress, pad.local_no);
-				if (next !== progress) save(next);
-			};
-			ws.onclose = () => {
-				if (!closed) retry = setTimeout(connect, 1500);
-			};
-		}
+		// Rouverte après une coupure, elle relit les pads : la vue a pu changer entre-temps.
+		const connect = () =>
+			openLive(
+				(message) => {
+					if (message.type === 'view_reload' && message.view_ids?.includes(viewId)) loadPads();
+					if (message.type !== 'widget_triggered') return;
+					const pad = pads.find((w) => w.id === message.widget_id);
+					if (!pad) return;
+					const next = press(passages, progress, pad.local_no);
+					if (next !== progress) save(next);
+				},
+				(_send, again) => again && loadPads()
+			);
 
-		untrack(() => {
+		return untrack(() => {
 			loadPads();
-			if (interactive) connect();
+			if (interactive) return connect();
 		});
-		return () => {
-			closed = true;
-			clearTimeout(retry);
-			ws?.close();
-		};
 	});
 
 	// Le passage en cours reste visible dans une longue liste.
@@ -94,7 +94,11 @@
 
 <div class="conduite">
 	{#if label}<span class="label">{label}</span>{/if}
-	{#if error}<span class="error">Pads de la vue illisibles : la liste ne suit plus.</span>{/if}
+	{#if error}
+		<span class="error">
+			{sourceId ? 'Conduite suivie illisible' : 'Pads de la vue illisibles'} : la liste ne suit plus.
+		</span>
+	{/if}
 
 	<div class="list" bind:this={listEl}>
 		{#each passages as p, i (p.id)}

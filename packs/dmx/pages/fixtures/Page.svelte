@@ -7,7 +7,8 @@
 	import { api } from '$lib/api';
 	import { projectStore } from '$lib/project-store.svelte';
 	import type { Device } from '$lib/types';
-	import type { Fixture, FixtureProfile } from '../../types';
+	import { dmxApi } from '../../api';
+	import type { Fixture, FixtureProfile, PatchAlert } from '../../types';
 	import PatchSheet from './PatchSheet.svelte';
 	import FixtureForm from '$packs/dmx/ui/FixtureForm.svelte';
 
@@ -20,6 +21,7 @@
 	};
 
 	let fixtures = $state<Fixture[]>([]);
+	let alerts = $state<PatchAlert[]>([]);
 	let profiles = $state<FixtureProfile[]>([]);
 	let notice = $state<string | null>(null);
 	let devices = $state<Device[]>([]);
@@ -31,6 +33,7 @@
 	async function refresh(projectId: number) {
 		try {
 			fixtures = await api.listEntities<Fixture>('fixture', projectId);
+			alerts = await dmxApi.patchAlerts(projectId);
 			devices = await api.listDevices(projectId);
 			profiles = await api.listEntities<FixtureProfile>('fixture_profile', null);
 		} catch (e) {
@@ -85,6 +88,18 @@
 		const hasUncategorized = filteredFixtures.some((f) => !f.category);
 		return hasUncategorized ? [...real, UNCATEGORIZED] : real;
 	});
+
+	// Ce que l'utilisateur a ouvert ou replié, retenu par recherche : la relecture de la liste après un
+	// enregistrement n'y touche pas, et effacer la recherche rend les catégories d'avant.
+	let toggled = $state<Record<string, boolean>>({});
+	const toggleKey = (category: string) => `${query}/${category}`;
+	function isOpen(category: string): boolean {
+		return toggled[toggleKey(category)] ?? (query.length > 0 || categories.length <= 1);
+	}
+
+	const conflicts = $derived(alerts.filter((a) => a.a_corriger));
+	const shared = $derived(alerts.filter((a) => !a.a_corriger));
+	const toFix = $derived(new Set(conflicts.flatMap((a) => a.projecteurs)));
 
 	function fixturesFor(category: string): Fixture[] {
 		return filteredFixtures.filter((f) => (f.category ?? UNCATEGORIZED) === category);
@@ -169,6 +184,7 @@
 				}
 			});
 			editingId = null;
+			toggled[toggleKey(data.category || UNCATEGORIZED)] = true; // reste sous les yeux, même rangé ailleurs
 			await refresh(projectStore.currentProjectId);
 		} catch (e) {
 			error = (e as Error).message;
@@ -191,7 +207,7 @@
 </svelte:head>
 
 {#if fixtures.length > 0}
-	<PatchSheet project={projectName} {fixtures} {deviceName} />
+	<PatchSheet project={projectName} {fixtures} {alerts} {deviceName} />
 {/if}
 
 <div class="page">
@@ -251,6 +267,22 @@
 		</div>
 	{/if}
 
+	{#if conflicts.length > 0}
+		<div class="banner warn">
+			<div>
+				<strong>Adresses à corriger</strong>
+				<ul>
+					{#each conflicts as a, i (i)}<li>{a.texte}</li>{/each}
+				</ul>
+			</div>
+		</div>
+	{/if}
+	{#if shared.length > 0}
+		<ul class="shared">
+			{#each shared as a, i (i)}<li>{a.texte}</li>{/each}
+		</ul>
+	{/if}
+
 	{#if notice}
 		<p class="empty-hint">{notice}</p>
 	{/if}
@@ -270,8 +302,17 @@
 
 	{#each categories as category (category)}
 		{@const items = fixturesFor(category)}
-		<details open={query.length > 0 || categories.length <= 1}>
-			<summary>{category} <span class="count">{items.length}</span></summary>
+		{@const wrong = items.filter((f) => toFix.has(f.id)).length}
+		<details open={isOpen(category)}>
+			<summary
+				onclick={(e) => {
+					e.preventDefault(); // `isOpen` décide seul, pas le navigateur
+					toggled[toggleKey(category)] = !isOpen(category);
+				}}
+			>
+				{category} <span class="count">{items.length}</span>
+				{#if wrong > 0}<span class="wrong">· {wrong} à corriger</span>{/if}
+			</summary>
 			<div class="grid">
 				{#each items as fixture (fixture.id)}
 					<div class="card" class:editing={editingId === fixture.id}>
@@ -293,6 +334,7 @@
 							<span class="kind"
 								>{deviceName(fixture.device_id)} · canal {fixture.base_channel}</span
 							>
+							{#if toFix.has(fixture.id)}<span class="wrong">Adresse à corriger</span>{/if}
 							<div class="roles">
 								{#each Object.entries(fixture.roles) as [role, offset] (role)}
 									<span class="role">
@@ -387,6 +429,22 @@
 	.count {
 		font-weight: 400;
 		color: var(--text-hint);
+	}
+	.wrong {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--orange);
+	}
+	.banner ul,
+	.shared {
+		margin: 4px 0 0;
+		padding-left: 18px;
+		overflow-wrap: anywhere;
+	}
+	.shared {
+		margin-bottom: 16px;
+		font-size: 12px;
+		color: var(--text-secondary);
 	}
 	.grid {
 		display: grid;

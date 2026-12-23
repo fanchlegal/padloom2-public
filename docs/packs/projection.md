@@ -56,9 +56,13 @@ ne pèse pas sur la mémoire. Un import interrompu ne laisse rien.
 dossier de données, ou `AUDIO_FILES_DIR`). C'est ce qui leur permet de partir avec l'export d'un
 projet et de revenir à l'import. Seuls partent les fichiers qu'un bloc du projet utilise ; l'import
 refuse un projet de plus de 2000 Mo
-([que faire](../user-guide.md#emporter-un-projet-qui-a-des-vidéos)). Ne renomme pas ce dossier : les
-blocs ne retrouveraient plus leurs fichiers. Sans le pack `audio`, elles vont dans
+([que faire](../user-guide.md#emporter-un-projet-qui-a-des-vidéos)). Ce dossier ne
+se renomme pas et ne se déplace pas depuis padloom2 ; ne le fais pas non plus à la main, les blocs ne
+retrouveraient plus leurs fichiers. Sans le pack `audio`, elles vont dans
 un dossier `files` du dossier de données.
+
+**Avant de supprimer** une image ou une vidéo, la page dit combien de blocs la projettent et où, dans tous les
+projets, les séquences, les modèles de vue et les versions gardées, et quels scripts écrivent son nom.
 
 Les [sauvegardes automatiques](sauvegarde.md) ne les contiennent pas.
 

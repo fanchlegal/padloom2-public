@@ -35,7 +35,7 @@ BLOCK = {
 
 
 async def run(ctx, config, pl):
-    from packs.dmx import submasters
+    from packs.dmx import faders, submasters
 
     scene_id = config.get("scene_id")
 
@@ -45,6 +45,8 @@ async def run(ctx, config, pl):
         else:
             level = float(ctx.get("v", 0))
         await submasters.set_level(pl, scene_id, level)
+        if config.get("source", "v") == "fixed":
+            await faders.show(pl.session)
     except (TypeError, ValueError) as exc:
         ctx["submaster_error"] = str(exc)
         return "error"

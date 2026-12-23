@@ -8,9 +8,10 @@ C'est le plus gros pack, et le test de la refonte : supprimer ce dossier laisse 
 
 | | |
 |---|---|
-| Blocs (22) | `assign_scene`, `blind_apply`, `blind_discard`, `blind_enter`, `clear_touched`, `color_from_scene`, `dmx_channels`, `dmx_role_index`, `dmx_roles`, `effect_fixtures`, `effect_channels`, `effect_stop`, `grand_master`, `highlight`, `recall_scene`, `record_into_scene`, `record_scene`, `select_fixture`, `show_roles`, `show_selection`, `submaster`, `submaster_slot` |
+| Blocs (24) | `assign_scene`, `blind_apply`, `blind_discard`, `blind_enter`, `clear_touched`, `color_from_scene`, `correct_scene`, `dmx_channels`, `dmx_role_index`, `dmx_roles`, `effect_fixtures`, `effect_channels`, `effect_stop`, `grand_master`, `highlight`, `recall_scene`, `recall_scene_up_down`, `record_into_scene`, `record_scene`, `select_fixture`, `show_roles`, `show_selection`, `submaster`, `submaster_slot` |
 | Widgets (3) | `beam`, `light`, `pool` |
-| Pages | `/p/fixtures` |
+| Pages | `/p/fixtures` (projecteurs), `/p/memoires` (mémoires), `/p/table` (table lumière) |
+| Routes | `/api/dmx/ports`, `/api/dmx/devices/{id}/state`, `/api/dmx/patch-alerts`, `/api/dmx/in-place`, WebSocket `/ws/dmx/table/{id}` et `/ws/dmx/preview` (`docs/api.md`) |
 | Types d'entité | `fixture`, `fixture_profile` (bibliothèque globale, `scoped=False`), `scene` |
 | Kinds de Device | `dmx_artnet`, `dmx_usb` |
 | État live | `live.pack.dmx` — `{ fixtures, state }` (`live.ts`) |
@@ -32,9 +33,47 @@ modèle, les rôles dans l'ordre des canaux. Ils ne sont pas des entités : l'AP
 `/entities/fixture_profile` ne les montrent pas, et rien n'est écrit dans la base.
 
 **Feuille d'accroche** : *Imprimer*, sur `/p/fixtures`, sort le patch du projet trié par périphérique
-puis par adresse, et signale les projecteurs du même périphérique dont les canaux se chevauchent. Les
-canaux occupés vont du canal de base au plus grand décalage de rôle. Tri et chevauchements sont dans
+puis par adresse, avec les alertes d'adresse sous chaque projecteur concerné. Le tri est dans
 `pages/fixtures/patch-sheet.ts`.
+
+**Alertes d'adresse** : `patch.py` les calcule pour les projecteurs d'un projet, et rend des phrases prêtes à
+afficher. `/p/fixtures`, la feuille d'accroche et *Vérifier avant le spectacle* montrent les mêmes.
+
+| | `/p/fixtures` et feuille d'accroche | *Vérifier avant le spectacle* |
+|---|---|---|
+| Canaux en commun sur un même périphérique | à corriger | problème |
+| Canaux au-delà de 512 | à corriger | problème |
+| Même canal de base et mêmes rôles | indiqué, sans alerte | rangé sous *Vérifié* |
+
+Un projecteur occupe tout, de son canal de base au plus grand décalage de rôle, trous compris ; sans rôle, son
+canal de base. Ne sont pas comparés : deux projets, ni deux périphériques réglés sur le même univers Art-Net.
+
+**Table lumière** : `/p/table` donne un fader par canal d'un périphérique et les 512 valeurs qui sortent, avec le
+nom et le rôle des canaux patchés. Son mode d'emploi est dans le guide, *Essayer un canal*.
+
+| | |
+|---|---|
+| En quittant la page | rien ne bouge ; la table retient ce qu'elle a changé jusqu'au redémarrage du serveur |
+| *Rendre la lumière d'avant* | seulement les canaux que rien n'a repris depuis, sur le périphérique affiché |
+| Canal pris pendant un fondu ou un effet | rendu à l'arrivée du fondu, ou à sa valeur d'avant l'effet |
+| Général | s'applique ; la page montre la valeur du fader et celle qui sort |
+| Mode aveugle, canaux touchés | ignorés, comme par *Régler des canaux DMX* |
+| Plusieurs écrans | une seule table : tous voient les mêmes faders et peuvent rendre |
+
+**Après un redémarrage** : la même page propose de remettre la lumière d'avant. Mode d'emploi dans le guide,
+[Retrouver la lumière après un redémarrage](../user-guide.md#retrouver-la-lumière-après-un-redémarrage).
+
+| | |
+|---|---|
+| Ce qui est noté | la valeur demandée de chaque canal, avant le général, et le niveau du général ; tous projets et tous périphériques |
+| Canal en plein fondu, sous un effet | sa valeur d'arrivée ; sa valeur d'avant l'effet, ou celle de l'instant si l'effet garde ses valeurs à la fin |
+| Où, quand | `lumiere.json`, à côté de la base : une fois par seconde si quelque chose a changé, sinon une fois par minute pour la date. Ni l'export ni les sauvegardes ne le contiennent |
+| Au démarrage | rien n'est envoyé |
+| Remettre | un envoi sans fondu des 512 canaux de chaque périphérique noté ; un périphérique absent de cette lumière garde ses canaux et suit le général |
+| Gardées | les cinq dernières lumières, une par arrêt ; un noir complet n'est pas proposé |
+| Fichier abîmé | rien n'est proposé, le journal le dit, et le fichier est remplacé au premier envoi |
+
+**Le général laisse vivre ce qui bouge** : le monter ou le baisser n'arrête ni un fondu, ni un effet.
 
 **Supprimer `packs/dmx/` retire tout ça proprement** : le noyau ne le nomme nulle part
 (`python3 .dev/check_core_is_generic.py`).
@@ -61,18 +100,50 @@ Objectif : piloter un grand nombre de circuits (ex. 18 projecteurs RGB = 54 cana
 
 **Rappel.** Dans la vue Lecture, un pad configuré en `recall_scene` référence une Scene existante (menu déroulant, même pattern que `play_sequence` dans padloom) et envoie ses `entries` telles quelles au déclenchement.
 
+**Rappel à deux temps.** `recall_scene_up_down` rappelle une mémoire avec un temps pour les canaux qui montent
+(`fade_up`) et un pour ceux qui descendent (`fade_down`), en secondes. `recall_scene` garde un seul temps pour tout.
+
+| | |
+|---|---|
+| Monte ou descend | valeur de la mémoire comparée à celle demandée à l'appui, avant le général. Un canal en plein fondu, sous un effet ou tenu par la table lumière compte pour sa valeur à cet instant |
+| Durée | le plus long des deux temps, quoi qu'il y ait à monter ou à descendre ; un temps à 0 fait sauter son côté |
+| Canaux arrivés | restent tenus par le rappel jusqu'à la fin, comme dans un fondu simple |
+| Repris en route | les autres canaux vont au bout, sur tous les périphériques ; tout repris, ou *Panic*, le flow s'arrête sans `success` |
+| Plusieurs périphériques | ils fondent ensemble ; un périphérique supprimé est ignoré |
+| Couleur, `pan`, `tilt`, `mode` | montent ou descendent comme des nombres |
+| Mode aveugle | la mémoire est préparée, la lumière ne bouge pas, les deux temps ne servent pas |
+| Mémoire supprimée | sortie `error`, message dans `ctx["recall_scene_error"]` |
+
 **Grand master.** Un niveau général 0..1 appliqué en toute dernière étape, après tout le reste
 (Programmeur, mémoires, submasters, effets) : le 9e fader d'un APC mini, pour tout baisser d'un
 geste sans perdre ce qui était monté. Il retient ce qui a été *demandé* avant mise à l'échelle,
 sinon remonter le fader ne rendrait rien — à 0, la sortie ne contient plus aucune information.
 Seuls les canaux d'intensité sont mis à l'échelle, une lyre ne part pas en butée. `panic` le remet
-à 100 %. Détail et alternatives rejetées : `.dev/DECISIONS.md` DEC-90.
+à 100 %. Un fader relié directement au bloc, ou derrière une *Reprise douce d'un fader*, affiche ce niveau dès l'ouverture de sa vue, comme les faders
+de submaster ([guide](../user-guide.md#les-submasters)). Détail et alternatives rejetées : `.dev/DECISIONS.md` DEC-90.
 
 **Enregistrer dans un emplacement.** `record_scene` crée toujours une mémoire *de plus*, qu'aucun
 pad ne rappelle : la boucle « enregistrer → rappeler » passait donc forcément par l'ordinateur.
 `record_into_scene` écrase une mémoire **existante** en lui gardant son nom et son id, donc le pad
-qui la rappelle continue de la rappeler. Il écrase, il ne fusionne pas — garder les canaux non
-touchés serait un « Update », donc une autre brique (DEC-91).
+qui la rappelle continue de la rappeler. Il écrase, il ne fusionne pas : les canaux non touchés
+disparaissent de la mémoire.
+
+**Régler une mémoire à l'écran.** `/p/memoires` montre une mémoire projecteur par projecteur : intensité, couleur, et les
+autres rôles repliés. Ouvrir puis enregistrer ne change aucune valeur : seuls les canaux du projecteur réglé sont écrits.
+L'essai sur les projecteurs est rendu par le serveur dès que la page se ferme
+([guide](../user-guide.md#régler-une-mémoire-à-lécran)).
+
+**Corriger une mémoire.** `correct_scene` ne change dans une mémoire existante que les canaux retouchés, et
+garde tous les autres. Un canal que la mémoire n'avait pas y est ajouté.
+
+| | |
+|---|---|
+| Retouché | réglé par `dmx_roles` ou `dmx_role_index` depuis le dernier enregistrement, et encore à cette valeur : un canal repris par une mémoire, un autre envoi ou *Panic* ne compte plus |
+| Valeur retenue | celle demandée, avant le général ; au terme du fondu si la retouche est en fondu |
+| Effet, *Highlight* ou table lumière sur le canal | la retouche faite avant compte toujours, la valeur de l'effet ou de l'essai jamais. Un effet réglé pour garder ses valeurs à la fin, lui, annule la retouche |
+| Mode aveugle | la mémoire change, pas la lumière ; les canaux chargés par un rappel ne sont pas des retouches |
+| Après une correction | les canaux touchés sont oubliés, la lumière ne bouge pas |
+| Rien de retouché, mémoire supprimée | sortie `error`, message dans `ctx["correct_scene_error"]` ; ni la mémoire ni les canaux touchés ne changent |
 
 `color_from_scene` (« Couleur d'après une mémoire ») pose sur un pad la couleur que sa mémoire
 produirait si on la rappelait — à l'écran **et** sur le contrôleur. La couleur est **enregistrée**
@@ -80,6 +151,10 @@ sur le widget, contrairement à `set_color` : c'est une donnée durable (elle di
 l'emplacement), et c'est ce qui la fait survivre au changement de vue, le renvoi des LEDs relisant
 `style.color`. Une mémoire enregistrée sur un Device où aucun projecteur n'est patché ne donne
 aucune couleur — il n'y a rien pour l'interpréter.
+
+**Choisir un rôle dans une liste.** *Régler des projecteurs* et *Effet sur des projecteurs* proposent les rôles
+de tous les projecteurs du projet, même ceux qu'aucun projecteur choisi dans le bloc n'a. Un rôle déjà enregistré
+y reste, même si plus aucun projecteur ne l'a. Ce champ s'appelle `dmx_role` ; un bloc à toi peut s'en servir.
 
 **Des faders qui suivent le projecteur sélectionné.** Un fader réglé sur « rouge » ment dès qu'on
 sélectionne un projecteur qui n'a pas ce rôle — un laser a pan, tilt, zoom. `dmx_role_index` règle

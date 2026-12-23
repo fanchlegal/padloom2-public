@@ -24,6 +24,13 @@ async def _panic(_session) -> None:
     surtitles.clear()
 
 
+def _file_moving(path, refusals: list[str]) -> None:
+    """Le pack Son montre aussi notre dossier dans son navigateur de fichiers. Sous un autre nom, plus
+    aucune image ni vidéo ne serait trouvée."""
+    if files.folder().is_dir() and path.exists() and path.samefile(files.folder()):
+        refusals.append("Ce dossier contient les images et les vidéos de projection : il garde son nom et sa place")
+
+
 def setup(app) -> None:
     # Le magasin commun de fichiers : celui déjà déclaré s'il y en a un, sinon le nôtre.
     if files.STORE not in extensions.file_stores():
@@ -34,6 +41,7 @@ def setup(app) -> None:
         label="Surtitres", fields=surtitles.FIELDS, editable=True, page="/p/surtitres",
     )
     extensions.on("panic", _panic)
+    extensions.on("file_moving", _file_moving)
     if app is not None:
         app.include_router(router.router)
         app.include_router(router.live_router)

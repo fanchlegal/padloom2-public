@@ -7,6 +7,11 @@ export interface AudioProgress {
 	file: string;
 	elapsed: number;
 	duration: number;
+	/** Le passage joué, en secondes dans le fichier : tout le fichier, sauf pour un extrait. */
+	start: number;
+	end: number;
+	/** Vitesse de lecture : 1 = normale. */
+	speed: number;
 	level: number;
 	/** Niveau 0-1 de chacune des dix bandes de fréquences ; vide quand la lecture est finie. */
 	bands: number[];
@@ -37,6 +42,9 @@ export const source: LiveSource<AudioLive> = {
 				file: message.file as string,
 				elapsed: message.elapsed as number,
 				duration: message.duration as number,
+				start: (message.start as number) ?? 0,
+				end: (message.end as number) ?? (message.duration as number),
+				speed: (message.speed as number) ?? 1,
 				level: message.level as number,
 				bands: (message.bands as number[]) ?? [],
 				paused: Boolean(message.paused),

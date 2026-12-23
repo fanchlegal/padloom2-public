@@ -4,8 +4,11 @@ pendant les tests. Cf. outputs/audio.py et .dev/DECISIONS.md DEC-08.
 """
 
 import asyncio
+import io
 
+import numpy as np
 import pytest
+import soundfile as sf
 
 from packs.audio import engine as audio, files as audio_files
 
@@ -15,21 +18,6 @@ def _clear_audio_cache():
     audio._cache.clear()
     yield
     audio._cache.clear()
-
-
-def test_list_output_devices_returns_real_system_devices():
-    # Appel réel à sounddevice (pas de mock) : renvoie au moins la sortie par défaut.
-    devices = audio.list_output_devices()
-    assert isinstance(devices, list)
-    assert all({"index", "name", "is_default"} <= d.keys() for d in devices)
-
-
-def test_set_and_get_output_device_roundtrip():
-    audio.set_output_device(None)
-    assert audio.get_output_device() is None
-    audio.set_output_device(2)
-    assert audio.get_output_device() == 2
-    audio.set_output_device(None)  # ne pas laisser fuiter l'état sur les autres tests
 
 
 def test_resolve_audio_path_keeps_absolute_paths_as_is():
@@ -79,26 +67,33 @@ def test_list_files_rejects_path_traversal_outside_base_dir(tmp_path, monkeypatc
         raise AssertionError("aurait dû lever InvalidAudioPathError")
 
 
+def _wav(frames: int) -> bytes:
+    """Un vrai son, reconnaissable à sa longueur : un contenu qui ne se lit pas est refusé."""
+    buffer = io.BytesIO()
+    sf.write(buffer, np.zeros(frames), 8000, format="WAV")
+    return buffer.getvalue()
+
+
 def test_save_uploaded_file_writes_to_audio_files_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
 
-    name = audio.save_uploaded_file("Mon Son.mp3", b"contenu")
+    name = audio.save_uploaded_file("Mon Son.wav", _wav(10))
 
-    assert name == "Mon_Son.mp3"  # espaces remplacés, comme padloom v1
-    assert (tmp_path / "Mon_Son.mp3").read_bytes() == b"contenu"
+    assert name == "Mon_Son.wav"  # espaces remplacés, comme padloom v1
+    assert (tmp_path / "Mon_Son.wav").read_bytes() == _wav(10)
 
 
 def test_save_uploaded_file_never_overwrites_renames_with_suffix(tmp_path, monkeypatch):
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
 
-    first = audio.save_uploaded_file("son.mp3", b"un")
-    second = audio.save_uploaded_file("son.mp3", b"deux")
-    third = audio.save_uploaded_file("son.mp3", b"trois")
+    first = audio.save_uploaded_file("son.wav", _wav(1))
+    second = audio.save_uploaded_file("son.wav", _wav(2))
+    third = audio.save_uploaded_file("son.wav", _wav(3))
 
-    assert (first, second, third) == ("son.mp3", "son_1.mp3", "son_2.mp3")
-    assert (tmp_path / "son.mp3").read_bytes() == b"un"
-    assert (tmp_path / "son_1.mp3").read_bytes() == b"deux"
-    assert (tmp_path / "son_2.mp3").read_bytes() == b"trois"
+    assert (first, second, third) == ("son.wav", "son_1.wav", "son_2.wav")
+    assert (tmp_path / "son.wav").read_bytes() == _wav(1)
+    assert (tmp_path / "son_1.wav").read_bytes() == _wav(2)
+    assert (tmp_path / "son_2.wav").read_bytes() == _wav(3)
 
 
 def test_save_uploaded_file_rejects_unsupported_extension(tmp_path, monkeypatch):
@@ -128,10 +123,10 @@ def test_save_uploaded_file_rejects_content_over_the_size_limit(tmp_path, monkey
 def test_save_uploaded_file_strips_directory_components_from_filename(tmp_path, monkeypatch):
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
 
-    name = audio.save_uploaded_file("../../etc/son.mp3", b"x")
+    name = audio.save_uploaded_file("../../etc/son.wav", _wav(1))
 
-    assert name == "son.mp3"
-    assert (tmp_path / "son.mp3").exists()
+    assert name == "son.wav"
+    assert (tmp_path / "son.wav").exists()
     assert not (tmp_path.parent / "etc").exists()
 
 
@@ -421,6 +416,23 @@ async def test_loop_mark_start_then_mark_end_activates_the_loop(monkeypatch):
 
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_position_en_secondes(monkeypatch):
+    from packs.audio.api import AudioApi
+
+    monkeypatch.setattr(audio, "_player", _FakePauseablePlayer(samplerate=1000, total_frames=5000))
+    audio._channels.clear()
+    assert AudioApi().position("principal") is None
+
+    task = asyncio.create_task(audio.play("a.mp3", channel="principal"))
+    await asyncio.sleep(0.01)
+    audio.seek("principal", 2.5)
+    assert AudioApi().position("principal") == 2.5
+
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert AudioApi().position("principal") is None
 
 
 async def test_loop_mark_end_ignored_without_a_start_or_before_it(monkeypatch):

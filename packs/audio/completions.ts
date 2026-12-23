@@ -9,7 +9,43 @@ export const completions: Record<string, Completion[]> = {
 			type: 'method',
 			detail: '(file_path, *, channel="principal", mode="exclusive")'
 		},
+		{
+			label: 'fade_in',
+			type: 'method',
+			detail: '(file_path, seconds, *, channel="principal", volume=1.0)'
+		},
+		{
+			label: 'crossfade',
+			type: 'method',
+			detail: '(file_path, seconds, *, channel="principal", volume=1.0)'
+		},
+		{
+			label: 'play_excerpt',
+			type: 'method',
+			detail:
+				'(file_path, start=0, end=None, plays=1, *, channel="principal", fade=0)  // plays 0 = sans fin'
+		},
 		{ label: 'stop', type: 'method', detail: '(channel)' },
+		{
+			label: 'position',
+			type: 'method',
+			detail: '(channel)  // en secondes, None si rien ne joue'
+		},
+		{
+			label: 'heard',
+			type: 'method',
+			detail: '(channel)  // ce qu’on entend à cet instant, en secondes'
+		},
+		{
+			label: 'speed',
+			type: 'method',
+			detail: '(channel)  // 1 = normale, None si rien ne joue'
+		},
+		{
+			label: 'set_speed',
+			type: 'method',
+			detail: '(channel, speed)  // 1 = normale, 1.05 = 5 % plus vite'
+		},
 		{ label: 'set_volume', type: 'method', detail: '(channel, volume)  // 0..1' },
 		{
 			label: 'set_lowpass',

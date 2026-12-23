@@ -1,7 +1,7 @@
 import asyncio
 
-from packs.dmx import state as console_state
-from .. import entities as domain_entities
+from .. import recall
+from ..block_values import settle
 
 BLOCK = {
     "kind": "recall_scene",
@@ -16,30 +16,13 @@ BLOCK = {
 
 
 async def run(ctx, config, pl):
-    scene = domain_entities.scene(pl.session, config.get("scene_id"))
-    if scene is None:
-        ctx["recall_scene_error"] = f"Scene {config.get('scene_id')} introuvable"
+    channels_by_device = recall.frames(ctx, config, pl)
+    if channels_by_device is None:
         return "error"
 
-    if console_state.is_blind():
-        # Mode aveugle : la scène est chargée dans le Programmeur (pour la retoucher puis
-        # l'enregistrer ou l'appliquer), la sortie n'est pas touchée.
-        for entry in scene.entries:
-            console_state.blind_write(entry["device_id"], entry["channel"], entry["value"])
-        return "success"
-
-    channels_by_device: dict[int, dict[int, int]] = {}
-    for entry in scene.entries:
-        channels_by_device.setdefault(entry["device_id"], {})[entry["channel"]] = entry["value"]
-
     fade = float(config.get("fade") or 0)
-
-    async def send(device_id: int, channel_values: dict[int, int]) -> None:
-        try:
-            await pl.dmx.send(device_id, channel_values, fade=fade)
-        except ValueError:
-            pass  # Device supprimé — best-effort, comme l'ancien handler.
-
-    await asyncio.gather(*(send(d, v) for d, v in channels_by_device.items()))  # fondus en parallèle
-
+    results = await asyncio.gather(  # fondus en parallèle
+        *(pl.dmx.send(d, v, fade=fade) for d, v in channels_by_device.items()), return_exceptions=True
+    )
+    settle([r for r in results if not isinstance(r, ValueError)])  # ValueError : Device supprimé
     return "success"

@@ -34,8 +34,10 @@ export const SOURCES: LiveSource[] = Object.values(modules)
 	.filter(Boolean);
 
 /** Les parts de départ, avant chargement — de quoi rendre une vue sans attendre le réseau. */
-export function initialSlices(): Record<string, unknown> {
-	return Object.fromEntries(SOURCES.map((s) => [s.key, s.initial()]));
+export function initialSlices(
+	only: (source: LiveSource) => boolean = () => true
+): Record<string, unknown> {
+	return Object.fromEntries(SOURCES.filter(only).map((s) => [s.key, s.initial()]));
 }
 
 /** Charge en parallèle ce que chaque pack sait lire, et ne renvoie que les parts réellement

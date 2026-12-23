@@ -36,6 +36,15 @@
 		pushedLabel = typeof pushed === 'string' ? pushed : null;
 	});
 
+	// Un contrôleur physique est retenu (bloc « Reprise douce d'un fader ») : où il est, et par où
+	// aller pour le rejoindre. `null` : il a repris la main.
+	let heldAt = $state<number | null>(null);
+	$effect(() => {
+		if (command?.command !== 'fader_held') return;
+		const v = (command.payload as { v?: number | null } | undefined)?.v;
+		heldAt = typeof v === 'number' ? v : null;
+	});
+
 	function valueFromPointer(clientY: number): number {
 		const rect = trackEl.getBoundingClientRect();
 		return Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
@@ -93,7 +102,9 @@
 		onwheel={handleWheel}
 	>
 		<div class="fill" style:height="{value * 100}%"></div>
+		{#if heldAt !== null}<div class="held-mark" style:bottom="{heldAt * 100}%"></div>{/if}
 	</div>
+	{#if heldAt !== null}<span class="held">{heldAt < value ? '▲ Monte' : '▼ Descends'}</span>{/if}
 </div>
 
 <style>
@@ -137,5 +148,18 @@
 		right: 0;
 		border-radius: 6px;
 		background: var(--accent);
+	}
+	.held {
+		font-size: 11px;
+		color: var(--orange);
+	}
+	.held-mark {
+		position: absolute;
+		left: -6px;
+		right: -6px;
+		height: 3px;
+		transform: translateY(50%);
+		border-radius: 2px;
+		background: var(--orange);
 	}
 </style>

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from sqlmodel import Session
 
+from . import grand_master
 from .api import send_to_device
 from .api import FADE_STEP, _fade_owner
 from models import Device
@@ -27,6 +28,9 @@ _logger = logging.getLogger("effects")
 # "hold" (valeur constante `hi`) sert au highlight ; le bloc Effet ne l'expose pas.
 SHAPES = ("sine", "triangle", "square", "chase", "random", "hold")
 MIN_PERIOD = 0.05
+# Un boîtier débranché n'est réessayé qu'une fois par seconde : rouvrir son port à chaque image
+# pourrait ralentir l'effet sur les autres.
+RETRY = 1.0
 
 
 def parse_channels(text: object) -> list[int]:
@@ -105,7 +109,7 @@ class _Effect:
     initial: dict[tuple[int, int], int]
     restore: bool
     bind: object
-    token: object = field(default_factory=object)
+    token: dict[tuple[int, int], int] = field(default_factory=dict)  # cf. `_fade_owner`
     task: asyncio.Task | None = None
     released: bool = False
 
@@ -131,8 +135,12 @@ async def _release(effect: _Effect, restore: bool) -> None:
             with Session(effect.bind) as session:
                 for device_id, frame in by_device.items():
                     device = session.get(Device, device_id)
-                    if device is not None:
+                    if device is None:
+                        continue
+                    try:
                         await send_to_device(device, frame, session)
+                    except Exception:  # boîtier débranché : les autres retrouvent quand même leur valeur
+                        _logger.warning("effet %s : « %s » non restitué", effect.name, device.name, exc_info=True)
         except Exception:
             _logger.warning("effet %s : valeurs d'avant non restituées", effect.name, exc_info=True)
     for element in owned:
@@ -144,6 +152,7 @@ async def _release(effect: _Effect, restore: bool) -> None:
 async def _loop(effect: _Effect, shape: str, params: dict) -> None:
     noise = _Noise(random.Random())
     started = time.monotonic()
+    retry_at: dict[int, float] = {}  # périphériques dont un envoi a échoué
     try:
         with Session(effect.bind) as session:
             devices = {d: session.get(Device, d) for d, _ in effect.elements}
@@ -161,7 +170,17 @@ async def _loop(effect: _Effect, shape: str, params: dict) -> None:
                     await _release(effect, False)  # tous ses canaux ont été repris
                     return
                 for device_id, frame in frames.items():
-                    await send_to_device(devices[device_id], frame, session)
+                    if t < retry_at.get(device_id, 0.0):
+                        continue
+                    try:
+                        await send_to_device(devices[device_id], frame, session)
+                    except Exception:
+                        if device_id not in retry_at:  # une seule fois par effet, pas à chaque essai
+                            _logger.warning(
+                                "effet %s : envoi impossible sur le périphérique %s, réessayé chaque seconde",
+                                effect.name, device_id, exc_info=True,
+                            )
+                        retry_at[device_id] = t + RETRY
                 await asyncio.sleep(FADE_STEP)
         await _release(effect, effect.restore)
     except asyncio.CancelledError:
@@ -203,7 +222,12 @@ async def start(
 
     await stop(name)  # relancer un effet rend d'abord ses valeurs d'avant : pas de dérive
     initial = {(d, c): dmx.get_channels(d)[c - 1] for d, c in elements}
+    if grand_master.level() < 1:
+        # La valeur demandée, pas celle qui sort : le général l'atténuerait une seconde fois (BUG-102).
+        initial = {(d, c): grand_master.requested(d).get(c, out) for (d, c), out in initial.items()}
     effect = _Effect(name, owner, elements, initial, restore, bind)
+    if restore:
+        effect.token.update(initial)
     for element in elements:
         _fade_owner[element] = effect.token
     params = {

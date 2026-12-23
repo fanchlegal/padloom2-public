@@ -13,7 +13,10 @@ from pathlib import Path
 from db import DATA_DIR
 
 AUDIO_FILES_DIR = Path(os.environ.get("AUDIO_FILES_DIR") or DATA_DIR / "audio").resolve()
-_AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".aiff", ".aif", ".m4a"}
+_PLAYABLE = {".mp3", ".wav", ".ogg", ".flac", ".aiff", ".aif"}
+# Ce que montre le navigateur de fichiers. libsndfile ne lit pas le M4A : refusé à l'import, mais un
+# fichier déjà là reste visible, sinon on ne pourrait ni le voir ni le supprimer.
+_AUDIO_EXTENSIONS = _PLAYABLE | {".m4a"}
 _MAX_UPLOAD_BYTES = int(os.environ.get("MAX_AUDIO_UPLOAD_MB", "200")) * 1024 * 1024
 
 
@@ -122,6 +125,10 @@ class UnsupportedAudioFileError(Exception):
     pass
 
 
+class UnreadableAudioFileError(Exception):
+    pass
+
+
 class AudioFileTooLargeError(Exception):
     pass
 
@@ -187,13 +194,25 @@ def delete_entry(relative_path: str) -> None:
         target.unlink()
 
 
+def is_readable(file_path: str) -> bool:
+    """Le moteur saura-t-il ouvrir ce fichier ? Seul le contenu le dit : un M4A renommé en `.mp3` ne se lit
+    pas mieux."""
+    import soundfile as sf
+
+    try:
+        sf.info(resolve_audio_path(file_path))
+    except Exception:
+        return False
+    return True
+
+
 def save_uploaded_file(filename: str, content: bytes, relative_dir: str = "") -> str:
     """Sauvegarde un fichier importé depuis l'ordinateur de l'opérateur ("Depuis
     cet ordinateur", même principe que padloom v1) — dans `relative_dir` (racine de
     `AUDIO_FILES_DIR` par défaut), jamais d'écrasement : renommage `_1`/`_2`/... en cas de
     collision de nom (comme `server/main.py::upload_file` de padloom)."""
     suffix = Path(filename).suffix.lower()
-    if suffix not in _AUDIO_EXTENSIONS:
+    if suffix not in _PLAYABLE:
         raise UnsupportedAudioFileError(suffix)
     if len(content) > _MAX_UPLOAD_BYTES:
         raise AudioFileTooLargeError(len(content))
@@ -210,4 +229,7 @@ def save_uploaded_file(filename: str, content: bytes, relative_dir: str = "") ->
         dest = folder / f"{stem}_{counter}{suffix}"
         counter += 1
     dest.write_bytes(content)
+    if not is_readable(str(dest)):
+        dest.unlink()
+        raise UnreadableAudioFileError(filename)
     return str(dest.relative_to(AUDIO_FILES_DIR))

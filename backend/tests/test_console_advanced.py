@@ -7,6 +7,7 @@ from blocks import run_flow
 from models import Device
 from factories import make_fixture, make_scene
 from packs.dmx import transport as dmx
+from packs.dmx.api import DmxApi
 
 
 def _graph(node_type: str, **data) -> dict:
@@ -83,6 +84,124 @@ async def test_blind_discard_restores_the_programmer_and_leaves_the_output_alone
 
     assert _channel(device, 1) == 0
     assert console_state.touched_entries() == [{"device_id": device.id, "channel": 1, "value": 40}]
+
+
+async def test_blind_holds_the_nth_role_fader_too(db_session, monkeypatch):
+    monkeypatch.setattr(dmx, "_write_artnet", lambda device_id: None)
+    device, fixtures = _setup(db_session)
+    console_state.select_fixtures([f.id for f in fixtures])
+    first_role = _graph("dmx_role_index", index=1, source="fixed", value=180)  # le gradateur, canaux 1 et 5
+
+    await run_flow(_graph("blind_enter"), {}, db_session)
+    log = await run_flow(first_role, {}, db_session)
+    assert log.steps[0].handle == "success"
+    assert (_channel(device, 1), _channel(device, 5)) == (0, 0)  # BUG-105 : sortait à 180
+    assert {e["value"] for e in console_state.touched_entries()} == {180}
+
+    await run_flow(_graph("blind_apply"), {}, db_session)
+    assert (_channel(device, 1), _channel(device, 5)) == (180, 180)
+    await run_flow(_graph("dmx_role_index", index=1, source="fixed", value=90), {}, db_session)
+    assert _channel(device, 1) == 90  # hors aveugle, il règle toujours la lumière
+
+
+def _two_universes_prepared_blind(db_session):
+    first, _ = _setup(db_session)
+    second = Device(name="Salle", kind="dmx_artnet", config={"host": "127.0.0.1", "universe": 1})
+    db_session.add(second)
+    db_session.commit()
+    db_session.refresh(second)
+    dmx._buffers.pop(second.id, None)
+    console_state.enter_blind()
+    for device in (first, second):
+        console_state.blind_write(device.id, 1, 200)
+    return first, second
+
+
+async def test_blind_apply_fades_every_universe_together(db_session, monkeypatch):
+    monkeypatch.setattr(dmx, "_write_artnet", lambda device_id: None)
+    first, second = _two_universes_prepared_blind(db_session)
+
+    task = asyncio.create_task(run_flow(_graph("blind_apply", fade=0.6), {}, db_session))
+    together = False
+    while not task.done():
+        together |= all(0 < _channel(device, 1) < 200 for device in (first, second))
+        await asyncio.sleep(0.01)
+    assert together  # BUG-106 : le second attendait que le premier soit arrivé
+    log = await task
+    assert log.steps[0].handle == "live"
+    assert (_channel(first, 1), _channel(second, 1)) == (200, 200)
+
+
+async def test_blind_apply_survives_one_universe_taken_over_or_deleted_but_not_all(db_session, monkeypatch):
+    monkeypatch.setattr(dmx, "_write_artnet", lambda device_id: None)
+
+    async def apply_then_take(*taken) -> bool:
+        """Le flow continue-t-il, quand ces univers sont repris en plein fondu ?"""
+        graph = _graph("blind_apply", fade=0.4)
+        graph["nodes"].append({"id": "after", "type": "clear_touched"})
+        graph["edges"].append({"id": "e2", "source": "n", "target": "after", "sourceHandle": "live"})
+        task = asyncio.create_task(run_flow(graph, {}, db_session))
+        await asyncio.sleep(0.1)
+        for device in taken:
+            await DmxApi(db_session).send(device.id, {1: 7})
+        await asyncio.gather(task, return_exceptions=True)
+        return not console_state.touched_entries()
+
+    first, second = _two_universes_prepared_blind(db_session)
+    assert await apply_then_take(first)
+    assert (_channel(first, 1), _channel(second, 1)) == (7, 200)
+
+    first, second = _two_universes_prepared_blind(db_session)
+    assert not await apply_then_take(first, second)
+
+    first, second = _two_universes_prepared_blind(db_session)
+    db_session.delete(first)
+    db_session.commit()
+    assert await apply_then_take()
+    assert _channel(second, 1) == 200
+
+
+async def test_the_nth_role_fader_fades_every_universe_together(db_session, monkeypatch):
+    monkeypatch.setattr(dmx, "_write_artnet", lambda device_id: None)
+    first, fixtures = _setup(db_session, count=1)
+    second = Device(name="Salle", kind="dmx_artnet", config={"host": "127.0.0.1", "universe": 1})
+    db_session.add(second)
+    db_session.commit()
+    db_session.refresh(second)
+    other = make_fixture(name="Q", device_id=second.id, base_channel=1, roles={"dimmer": 0})
+    db_session.add(other)
+    db_session.commit()
+    db_session.refresh(other)
+    console_state.select_fixtures([fixtures[0].id, other.id])
+
+    async def fade_then_take(*taken):
+        for device in (first, second):
+            await DmxApi(db_session).send(device.id, {1: 0})
+        graph = _graph("dmx_role_index", index=1, source="fixed", value=200, fade=0.4)
+        graph["nodes"].append({"id": "after", "type": "clear_touched"})
+        graph["edges"].append({"id": "e2", "source": "n", "target": "after", "sourceHandle": "success"})
+        task = asyncio.create_task(run_flow(graph, {}, db_session))
+        together = False
+        while not task.done() and not together:
+            together = all(0 < _channel(device, 1) < 200 for device in (first, second))
+            await asyncio.sleep(0.01)
+        assert together  # BUG-114 : le second attendait que le premier soit arrivé
+        for device in taken:
+            await DmxApi(db_session).send(device.id, {1: 7})
+        await asyncio.gather(task, return_exceptions=True)
+        went_on = not console_state.touched_entries()
+        return went_on, _channel(first, 1), _channel(second, 1)
+
+    assert await fade_then_take() == (True, 200, 200)
+    assert await fade_then_take(first) == (True, 7, 200)  # un univers repris n'arrête pas la suite
+    assert await fade_then_take(first, second) == (False, 7, 7)
+
+    console_state.clear_touched()
+    db_session.delete(first)
+    db_session.commit()
+    log = await run_flow(_graph("dmx_role_index", index=1, source="fixed", value=90), {}, db_session)
+    assert log.steps[0].handle == "error" and "introuvable" in log.context["dmx_role_index_error"]
+    assert _channel(second, 1) == 90  # le périphérique restant est réglé quand même
 
 
 async def test_recall_scene_in_blind_loads_the_programmer_and_a_scene_can_be_recorded_from_it(db_session):

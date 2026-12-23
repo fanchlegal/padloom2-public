@@ -2,14 +2,16 @@
 	import type { PageProps } from '$lib/pages/registry';
 
 	import { audioApi } from '../../api';
+	import SoundLevels from '../../ui/SoundLevels.svelte';
 
-	// Réglages globaux de la lecture audio. Un seul pour l'instant : la carte son utilisée par
+	// Réglages de la lecture audio : le niveau des sons (SoundLevels), et la carte son utilisée par
 	// TOUTES les lectures (ce n'est pas réglable par bloc, cf. le backlog E2 « routage audio
 	// multi-sorties » du cahier des charges).
 	let {}: PageProps = $props();
 
 	let devices = $state<{ index: number; name: string; is_default: boolean }[]>([]);
-	let current = $state<number | string | null>(null);
+	let current = $state<number | null>(null);
+	let missing = $state<string | null>(null);
 	let error = $state<string | null>(null);
 
 	$effect(() => {
@@ -17,6 +19,7 @@
 			.then(([list, active]) => {
 				devices = list;
 				current = active.device;
+				missing = active.missing;
 			})
 			.catch((e) => (error = (e as Error).message));
 	});
@@ -25,6 +28,7 @@
 		try {
 			const result = await audioApi.setAudioOutputDevice(value === '' ? null : Number(value));
 			current = result.device;
+			missing = result.missing;
 			error = null;
 		} catch (e) {
 			error = (e as Error).message;
@@ -46,8 +50,19 @@
 		<h2>Sortie audio</h2>
 		<p class="hint">
 			Périphérique matériel utilisé pour toutes les lectures (un seul réglage global, pas par bloc).
+			Le choix est gardé quand padloom2 redémarre.
 		</p>
-		<select value={current ?? ''} onchange={(e) => change(e.currentTarget.value)}>
+		{#if missing}
+			<p class="error" role="alert">
+				« {missing} » n’est pas là : le son sort par la sortie par défaut de l’ordinateur. Branche-la
+				et relance padloom2, ou choisis-en une autre.
+			</p>
+		{/if}
+		<select
+			value={missing ? 'absente' : (current ?? '')}
+			onchange={(e) => change(e.currentTarget.value)}
+		>
+			{#if missing}<option value="absente" disabled>{missing} (absente)</option>{/if}
 			<option value="">Défaut système</option>
 			{#each devices as device (device.index)}
 				<option value={device.index}>
@@ -56,6 +71,8 @@
 			{/each}
 		</select>
 	</section>
+
+	<SoundLevels />
 </div>
 
 <style>

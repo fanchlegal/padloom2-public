@@ -11,7 +11,7 @@ const fx = (name, device_id, base_channel, roles = RGB) => ({
 	base_channel,
 	roles
 });
-const rows = (...list) => patchRows(list, (id) => ({ 1: 'Univers 10', 2: 'Univers 2' })[id]);
+const rows = (...list) => patchRows(list, [], (id) => ({ 1: 'Univers 10', 2: 'Univers 2' })[id]);
 
 test('trié par périphérique puis par adresse, les nombres comme des nombres', () => {
 	const names = rows(fx('d', 1, 1), fx('c', 2, 100), fx('b', 2, 20), fx('a', 2, 4)).map(
@@ -33,14 +33,16 @@ test('canaux occupés et rôles : le canal réel, dans l’ordre', () => {
 	assert.equal(span(7, 9), '7 à 9');
 });
 
-test('deux projecteurs qui se chevauchent se désignent l’un l’autre', () => {
-	const [a, b] = rows(fx('a', 1, 1), fx('b', 1, 3));
-	assert.deepEqual(a.shared, [{ name: 'b', first: 3, last: 3 }]);
-	assert.deepEqual(b.shared, [{ name: 'a', first: 3, last: 3 }]);
-});
-
-test('bord à bord, ou sur deux périphériques : rien à signaler', () => {
-	assert.ok(rows(fx('a', 1, 1), fx('b', 1, 4), fx('c', 2, 1)).every((r) => r.shared.length === 0));
+test('chaque projecteur porte les phrases qui le concernent', () => {
+	const alerts = [
+		{ projecteurs: [1, 2], texte: 'a et b', a_corriger: true },
+		{ projecteurs: [2, 3], texte: 'b et c', a_corriger: false }
+	];
+	const list = [1, 2, 3].map((id) => ({ ...fx(`p${id}`, 1, id), id }));
+	assert.deepEqual(
+		patchRows(list, alerts, () => '').map((r) => r.alerts.map((a) => a.texte)),
+		[['a et b'], ['a et b', 'b et c'], ['b et c']]
+	);
 });
 
 test('la liste des rôles : entière, ou le début et la fin d’une guirlande', () => {

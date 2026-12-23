@@ -93,7 +93,11 @@
 		     ou une boîte de dialogue Python resterait ouvert d'un bloc sur l'autre. -->
 		{#key node.id}
 			{#each visibleFields as field (field.key)}
-				<label class="field">
+				<!-- Un `<label>` transmet le clic à son premier bouton : le code et les tableaux en ont (BUG-111). -->
+				<svelte:element
+					this={field.type === 'python' || field.columns ? 'div' : 'label'}
+					class="field"
+				>
 					<span>{field.label}</span>
 					<FieldRenderer
 						{field}
@@ -103,7 +107,7 @@
 					{#if field.hint && !field.columns}
 						<span class="hint-text">{field.hint}</span>
 					{/if}
-				</label>
+				</svelte:element>
 			{/each}
 		{/key}
 

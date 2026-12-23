@@ -9,7 +9,7 @@ import asyncio
 from packs.dmx import state as console_state
 
 from .. import entities as domain_entities
-from ..block_values import fade, resolve_value
+from ..block_values import fade, resolve_value, settle
 
 BLOCK = {
     "kind": "dmx_roles",
@@ -26,7 +26,7 @@ BLOCK = {
         {
             "key": "roles",
             "label": "Rôles à régler",
-            "type": "json",
+            "type": "dmx_role",
             "columns": [
                 {"key": "role", "label": "Rôle", "type": "text"},
                 {"key": "source", "label": "Source", "type": "select", "options": ["fixed", "v", "x", "y"]},
@@ -35,8 +35,8 @@ BLOCK = {
             "default": [{"role": "red", "source": "fixed", "value": 255}],
             "placeholder": '[{"role": "red", "source": "v"}]',
             "hint": (
-                "Un ou plusieurs canaux nommés réglés d'un coup. `role` : le nom du rôle tel que "
-                "déclaré sur le projecteur (red, green, dimmer…). `source` : `fixed` avec une "
+                "Un ou plusieurs canaux nommés réglés d'un coup. La liste des rôles est celle des "
+                "projecteurs du projet ; un projecteur qui n'a pas le rôle est ignoré. `source` : `fixed` avec une "
                 "`value` 0-255, ou `v`/`x`/`y` pour suivre la valeur du widget."
             ),
         },
@@ -81,11 +81,8 @@ async def run(ctx, config, pl):
     if blind:
         return "success"  # Programmeur seul : la sortie n'est pas touchée (cf. DEC-68)
 
-    async def send(device_id: int, device_channel_values: dict[int, int]) -> None:
-        try:
-            await pl.dmx.send(device_id, device_channel_values, fade=fade(config))
-        except ValueError:
-            pass  # Device supprimé entre la sélection et l'envoi — best-effort.
-
-    await asyncio.gather(*(send(d, v) for d, v in channels_by_device.items()))
+    results = await asyncio.gather(  # fondus en parallèle
+        *(pl.dmx.send(d, v, fade=fade(config)) for d, v in channels_by_device.items()), return_exceptions=True
+    )
+    settle([r for r in results if not isinstance(r, ValueError)])  # ValueError : Device supprimé entre-temps
     return "success"

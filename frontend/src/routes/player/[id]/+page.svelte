@@ -4,6 +4,7 @@
 	import { api } from '$lib/api';
 	import type { View } from '$lib/types';
 	import { applyMessage, initialSlices, loadSlices } from '$lib/live/registry';
+	import { openLive } from '$lib/live/socket';
 	import PlayerCanvas from '$lib/components/PlayerCanvas.svelte';
 	import type { LiveState } from '$lib/widgets/contract';
 
@@ -35,7 +36,6 @@
 	});
 
 	let error = $state<string | null>(null);
-	let ws: WebSocket | null = null;
 
 	// Alternative à l'installation PWA (manifest seul, cf. MOBILE-01) : l'API
 	// Fullscreen natif fonctionne en HTTP simple, sans certificat — contrairement
@@ -66,33 +66,46 @@
 		return () => document.removeEventListener('fullscreenchange', update);
 	});
 
+	/** La vue et la part de chaque pack : à l'ouverture, et après une coupure. */
+	async function load(id: number) {
+		try {
+			const v = await api.getView(id);
+			if (id !== viewId) return;
+			view = v;
+			error = null;
+			// Chaque pack charge sa part de l'état live (projecteurs et univers DMX,
+			// séquences du projet...). Le Player ne sait pas ce qu'il y a dedans.
+			const loaded = await loadSlices(v.project_id, id);
+			// `packSlices` se lit APRÈS l'attente : le WebSocket a pu le mettre à jour entre-temps.
+			if (id === viewId) packSlices = { ...packSlices, ...loaded };
+		} catch (e) {
+			if (id === viewId) error = (e as Error).message;
+		}
+	}
+
 	$effect(() => {
 		const id = viewId;
 		view = null;
 		error = null;
 
 		packSlices = initialSlices();
-		api
-			.getView(id)
-			.then(async (v) => {
-				view = v;
-				// Chaque pack charge sa part de l'état live (projecteurs et univers DMX,
-				// séquences du projet...). Le Player ne sait pas ce qu'il y a dedans.
-				const loaded = await loadSlices(v.project_id, id);
-				// `packSlices` se lit APRÈS l'attente : le WebSocket a pu le mettre à jour entre-temps.
-				packSlices = { ...packSlices, ...loaded };
-			})
-			.catch((e) => (error = (e as Error).message));
+		load(id);
 
-		const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-		ws = new WebSocket(`${protocol}//${location.host}/ws`);
-		// Déclare quelle vue ce Player affiche, pour que la résolution des liaisons
-		// MIDI physiques (backend/midi_dispatch.py) sache quelles vues sont
-		// réellement à l'écran plutôt que de deviner (cf. .dev/BUGS.md BUG-013).
-		ws.onopen = () => ws?.send(JSON.stringify({ type: 'hello', view_id: id }));
-		ws.onmessage = (event) => {
-			const message = JSON.parse(event.data);
+		return openLive(receive, (send, again) => {
+			if (again) {
+				// Ce que rien ne relit (un son en cours) repart de zéro : sa fin a pu passer pendant la
+				// coupure. S'il joue encore, le prochain message le remontre.
+				packSlices = { ...packSlices, ...initialSlices((s) => !s.load) };
+				load(id);
+			}
+			// Déclare quelle vue ce Player affiche, pour que la résolution des liaisons
+			// MIDI physiques (backend/midi_dispatch.py) sache quelles vues sont
+			// réellement à l'écran plutôt que de deviner (cf. .dev/BUGS.md BUG-013).
+			send({ type: 'hello', view_id: id, again });
+		});
 
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		function receive(message: any) {
 			// Un pack reconnaît-il ce message ? Si oui, sa part est mise à jour et on s'arrête :
 			// le noyau n'a pas à savoir ce que `dmx_state` ou `audio_progress` veulent dire.
 			const updated = applyMessage(message, packSlices, (key, update) => {
@@ -136,9 +149,7 @@
 					}
 				};
 			}
-		};
-
-		return () => ws?.close();
+		}
 	});
 
 	function handleTrigger(widgetId: number) {

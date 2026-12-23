@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from blocks import library
+import entities as entity_kinds
 from errors import InvalidArchiveError
 import extensions
 from models import Binding, BlockFlow, Device, Entity, Project, View, Widget
@@ -20,6 +21,7 @@ from models.view import CanvasMode
 from schemas.project_archive import FORMAT_VERSION, BlockOffer, PortIssue, ProjectArchive, ProjectImportResult
 from services.archive_refs import remap_config, remap_ids_deep, warn_view_script
 from services.block_library import _KIND_RE
+from services.project_export import quoted_in, scripts_in
 
 _MAX_ARCHIVE_BYTES = int(os.environ.get("MAX_IMPORT_MB", "2000")) * 1024 * 1024
 
@@ -91,6 +93,24 @@ def _copy_files(zf: zipfile.ZipFile, archive: ProjectArchive, warn) -> dict[str,
         if str(relative) != name:
             warn(f"Fichier audio « {name} » existait déjà avec un contenu différent : importé sous « {relative} »")
     return mapping
+
+
+def _warn_scripts_naming(renamed: dict[str, str], archive: ProjectArchive, warn) -> None:
+    """Un fichier importé sous un autre nom : les blocs suivent, pas un script qui écrit l'ancien. Sans ce
+    message, il jouerait le fichier qui portait déjà ce nom ici."""
+    labels = {m["kind"]: m["label"] for m in entity_kinds.meta()}
+    places: list[tuple[str, list[str]]] = []
+    for v in archive.views:
+        places.append((f"vue « {v.name} » → script de démarrage", [v.init_script or ""]))
+        for w in v.widgets:
+            name = w.style.get("label") or w.kind
+            places.append((f"vue « {v.name} » → {name} (#{w.local_no})", list(scripts_in(w.flow))))
+    for e in archive.entities:
+        places.append((f"{labels.get(e.kind, e.kind)} → {e.name}", list(scripts_in(e.data))))
+    named = [(where, set().union(*map(quoted_in, codes))) for where, codes in places]
+    for old, new in renamed.items():
+        if found := [where for where, texts in named if old in texts]:
+            warn(f"Un script écrit encore « {old} » au lieu de « {new} », à corriger à la main : {' ; '.join(found)}")
 
 
 def _static_meta(source: str) -> dict | None:
@@ -229,6 +249,7 @@ def _build(session: Session, zf: zipfile.ZipFile, archive: ProjectArchive, warni
     create("widget", widgets)
 
     maps["files"] = _copy_files(zf, archive, warn)
+    _warn_scripts_naming({old: new for old, new in maps["files"].items() if old != new}, archive, warn)
     offers, extra_meta = _block_offers(archive, warn)
 
     # Deuxième passe : tout existe, on peut réécrire les références.

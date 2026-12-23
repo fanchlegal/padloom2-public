@@ -190,7 +190,11 @@
 				<input type="text" bind:value={editing.name} required />
 			</label>
 			{#each meta?.fields ?? [] as field (field.key)}
-				<label class="field">
+				<!-- Un `<label>` transmet le clic à son premier bouton : le code et les tableaux en ont (BUG-111). -->
+				<svelte:element
+					this={field.type === 'python' || field.columns ? 'div' : 'label'}
+					class="field"
+				>
 					<span>{field.label}</span>
 					<FieldRenderer
 						{field}
@@ -198,7 +202,7 @@
 						onChange={(value) => (editing!.data = { ...editing!.data, [field.key]: value })}
 					/>
 					{#if field.hint && !field.columns}<span class="hint">{field.hint}</span>{/if}
-				</label>
+				</svelte:element>
 			{/each}
 			<div class="actions">
 				<button type="submit" class="btn btn-primary">Enregistrer</button>

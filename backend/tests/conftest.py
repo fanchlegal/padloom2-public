@@ -6,17 +6,37 @@ from sqlalchemy import event
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from packs.audio import corrections as audio_corrections, sortie as audio_sortie
+from packs.base import chronometre
+from packs.dmx import relance as dmx_relance
+from packs.exemples import premier_lancement
 from packs.midi import dispatch as midi_dispatch
 from packs.osc import input as osc_input
 from packs.sauvegarde import loop as sauvegarde_loop
 from packs.simu import live as simu_live
 from packs.scheduler import loop as scheduler_loop
+from packs.verrou import guard as verrou_guard
 import models  # noqa: F401  (peuple SQLModel.metadata)
 from blocks import library
 import db
 from db import get_session
 from main import app
 from models import Project
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sound_corrections(monkeypatch):
+    """Chaque lecture cherche si son fichier a une correction de volume : jamais dans la vraie base."""
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    monkeypatch.setattr(audio_corrections, "_engine", engine)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sound_output(monkeypatch):
+    """Ni lire ni écrire la vraie sortie son choisie, et jamais celle d'un autre test."""
+    monkeypatch.setattr(audio_sortie, "_file", lambda: None)
+    monkeypatch.setattr(audio_sortie, "_choice", None)
 
 
 @pytest.fixture
@@ -40,8 +60,13 @@ def client(monkeypatch):
     monkeypatch.setattr(simu_live, "ARTNET_PORT", 0)  # 6454 : test_live.py y écoute lui-même
     monkeypatch.setattr(simu_live, "OSC_PORT", 0)
     monkeypatch.setattr(osc_input, "_engine", engine)
+    monkeypatch.setattr(audio_corrections, "_engine", engine)
     monkeypatch.setattr(scheduler_loop, "_engine", engine)  # jamais les vrais flows de la base en marche
     monkeypatch.setattr(sauvegarde_loop, "_database", lambda: None)  # ne copie pas la vraie base
+    monkeypatch.setattr(premier_lancement, "_marker", lambda: None)  # n'ajoute pas les exemples à la vraie base
+    monkeypatch.setattr(verrou_guard, "_marker", lambda: None)  # ni lire ni poser le vrai verrou
+    monkeypatch.setattr(chronometre, "_file", lambda: None)  # ni lire ni écrire le vrai chronomètre
+    monkeypatch.setattr(dmx_relance, "_file", lambda: None)  # ni lire ni écrire la vraie lumière
     monkeypatch.setattr(db, "upgrade", lambda: None)  # le lifespan migrerait la vraie base
 
     @event.listens_for(engine, "connect")

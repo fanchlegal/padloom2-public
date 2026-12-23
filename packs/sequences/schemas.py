@@ -20,7 +20,7 @@ class SequenceBlock(BaseModel):
     duration: float = Field(default=0.0, ge=0)
     relative_to: str | None = None
     relative_offset: float = 0.0
-    type: str  # kind d'un bloc de la bibliothèque (dmx_output, audio_output...)
+    type: str  # kind d'un bloc de la bibliothèque (dmx_channels, audio_output...)
     config: dict = Field(default_factory=dict)
 
 

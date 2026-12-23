@@ -20,7 +20,7 @@ async def _panic(session) -> None:
 
 
 def setup(app) -> None:
-    entity_registry.register("sequence", sequence_entities.list_sequences, label="Séquences")
+    entity_registry.register("sequence", sequence_entities.list_sequences, label="Séquences", page="/p/sequences")
     extensions.on("panic", _panic, first=True)
     extensions.register_pl_api("sequence", SequenceApi)
     if app is not None:

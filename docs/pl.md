@@ -372,6 +372,13 @@ Les clés que tu trouveras presque toujours :
 | `ctx["trigger_source"]` | d'où vient le déclenchement (tableau ci-dessous) |
 | `ctx["v"]` | la valeur envoyée, de 0 à 1 — seulement pour un geste physique |
 
+Deux clés de plus servent aux **faders** et aux boutons rotatifs :
+
+| Clé | Contenu |
+|---|---|
+| `ctx["previous_v"]` | où était le contrôle physique (MIDI) ou l'adresse OSC juste avant ce geste, de 0 à 1 ; `None` si on ne le sait pas. Absente pour un pad, un doigt à l'écran ou une séquence |
+| `ctx["shown_v"]` | à **écrire** quand ton code décide de ne pas suivre un geste MIDI ou OSC : la valeur que le fader doit garder à l'écran. Sans elle, il montre la position du contrôle physique |
+
 `ctx["v"]` est ce qui rend un fader utilisable : un pad enfoncé à fond donne `1`, relâché donne
 `0`, un fader à mi-course donne `0.5`.
 
@@ -587,9 +594,9 @@ Crée une vue et te la rend.
 | Paramètre | Par défaut | |
 |---|---|---|
 | `nom` | — | son nom |
-| `cols` `rows` | — | la taille de la grille |
-| `cell_size` | — | la taille d'une case en pixels |
-| `gap` | — | l'espace entre deux cases |
+| `cols` `rows` | `8` et `6` | la taille de la grille |
+| `cell_size` | `100` | la taille d'une case en pixels |
+| `gap` | `12` | l'espace entre deux cases, en pixels |
 | `replace` | `False` | voir l'avertissement ci-dessous |
 | `project_id` | le projet courant | pour créer ailleurs |
 
@@ -907,6 +914,14 @@ pl.state.clear(scope="view")
 padloom2 remplit tout seul « quelle vue » et « quel widget » à partir du flow en cours. Dans une
 macro il n'y en a pas, donc ces deux portées n'y sont pas utilisables.
 
+Un nom est déjà pris, dans la portée `"widget"` : **`fader_value`**, la valeur qu'un fader physique doit
+rejoindre quand le bloc *Reprise douce d'un fader* le retient. Tu peux l'écrire si ton script change ce que ce
+fader commande :
+
+```python
+pl.state.set("fader_value", 0.5, scope="widget", scope_id=pl.widget("Face").id)
+```
+
 ### Ce n'est pas enregistré
 
 **Tout est oublié au redémarrage du serveur.** Si tu veux qu'une information survive, écris-la
@@ -957,24 +972,34 @@ await pl.audio.fade_out("fond", 3)
 | | |
 |---|---|
 | `await pl.audio.play(fichier, channel=…, mode=…, start_at=…, volume=…)` | **rend la main à la fin du morceau** |
+| `await pl.audio.fade_in(fichier, secondes, channel=…, start_at=…, volume=…)` | monte du silence à `volume` ; coupe net ce qui jouait sur le canal. Rend la main à la fin du morceau |
+| `await pl.audio.crossfade(fichier, secondes, channel=…, start_at=…, volume=…)` | pareil, mais le son en cours descend en même temps, puis s'arrête. Rend la main à la fin du nouveau morceau |
+| `await pl.audio.play_excerpt(fichier, début, fin, lectures, channel=…, volume=…, fade=…)` | joue le passage de `début` à `fin`, en secondes dans le fichier ; `fin=None` va jusqu'au bout. `lectures` vaut 1, et 0 = sans fin. `fade` fait monter la première lecture depuis le silence, en secondes. Coupe net ce qui jouait sur le canal. Rend la main après la dernière lecture ; un passage impossible lève une erreur et ne coupe rien |
 | `await pl.audio.preload(fichier)` | prépare un son pour qu'il démarre instantanément |
 | `pl.audio.stop(canal)` | arrête net |
-| `await pl.audio.fade_volume(canal, cible, secondes)` | glisse le volume (0 à 1) |
+| `await pl.audio.fade_volume(canal, cible, secondes)` | glisse le volume (0 à 1). Pendant un `fade_in`, les deux se cumulent : le son arrive à `cible` |
 | `await pl.audio.fade_out(canal, secondes)` | descend à zéro puis arrête |
 | `pl.audio.status(canal)` | `"stopped"`, `"playing"` ou `"paused"` |
 | `pl.audio.pause(canal)` · `.resume(canal)` | |
-| `pl.audio.set_volume(canal, volume)` | de 0 à 1 |
+| `pl.audio.set_volume(canal, volume)` | de 0 à 1 ; les sons superposés suivent, dans la même proportion |
 | `pl.audio.set_lowpass(canal, ouverture)` | filtre passe-bas : 1 = ouvert, 0 = fermé (il ne reste que le grave) |
 | `pl.audio.set_highpass(canal, ouverture)` | filtre passe-haut : 1 = ouvert, 0 = fermé (le grave a disparu) |
 | `pl.audio.set_eq_low(canal, gain)` · `.set_eq_mid(…)` · `.set_eq_high(…)` | égaliseur : 0,5 = intact, 0 = la bande disparaît presque (−24 dB), 1 = poussée (+6 dB) |
 | `pl.audio.set_delay(canal, quantité, time_ms=375, feedback=0.35)` | écho ; quantité 0 coupe l'effet |
 | `pl.audio.set_reverb(canal, quantité, size=0.6, damping=0.5)` | reverb ; quantité 0 coupe l'effet |
-| `pl.audio.seek(canal, secondes)` | se déplacer dans le morceau |
+| `pl.audio.set_speed(canal, vitesse)` | 1 = normale, 1.05 = 5 % plus vite, de 0.5 à 2 ; la hauteur du son suit. Un nouveau son repart à 1 |
+| `pl.audio.speed(canal)` | la vitesse en cours ; `None` si rien ne joue |
+| `pl.audio.position(canal)` | où en est le morceau, en secondes dans le fichier ; `None` si rien ne joue. À prendre pour se déplacer : `seek(canal, position + 2)` |
+| `pl.audio.heard(canal)` | ce qu'on **entend** à cet instant, en secondes dans le fichier. `position` a quelques centièmes d'avance, le son préparé que la carte n'a pas encore joué. À prendre pour noter un appui en rythme ou comparer deux canaux |
+| `pl.audio.seek(canal, secondes)` | se déplacer dans le morceau ; dans un extrait, sans sortir du passage |
 | `pl.audio.loop_mark_start(canal)` · `.loop_mark_end(canal)` · `.loop_clear(canal)` | poser une boucle en direct |
 | `pl.audio.current_widget(canal)` | quel bouton a lancé ce qui joue |
 
 `mode` vaut `"exclusive"` (par défaut : ça remplace ce qui jouait sur ce canal) ou `"layer"` (ça
 se superpose).
+
+Un script qui attend un morceau (`play`, `fade_in`, `crossfade`, `play_excerpt`) est interrompu à cet endroit quand un
+autre son prend sa place sur le canal : les lignes suivantes ne s'exécutent pas.
 
 **`play` ne rend la main qu'à la fin du morceau.** Un bloc branché derrière attendra donc la fin —
 souvent ce que tu veux, parfois surprenant. Pour enchaîner tout de suite, utilise `pl.fire` depuis

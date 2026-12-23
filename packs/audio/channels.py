@@ -2,7 +2,9 @@ from sqlmodel import Session, select
 
 from models import BlockFlow
 
-_CHANNEL_BLOCK_KINDS = {"audio_output", "audio_stop"}
+_CHANNEL_BLOCK_KINDS = {
+    "audio_output", "audio_stop", "audio_fade_in", "audio_crossfade", "audio_excerpt", "audio_play_chosen",
+}
 
 
 def list_channels(session: Session) -> list[str]:

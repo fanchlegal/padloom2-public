@@ -158,3 +158,18 @@ async def test_a_channel_only_ever_non_intensity_is_still_left_alone(db_session)
 
     assert dmx.get_channels(device.id)[19] == 100  # dimmer : baissé
     assert dmx.get_channels(device.id)[20] == 200  # pan : intact
+
+
+async def test_an_unplugged_box_does_not_stop_the_others(db_session):
+    # BUG-119 : le boîtier passe en premier, et son erreur arrêtait la boucle.
+    box = Device(name="Boîtier", kind="dmx_usb", config={"port": "/dev/absent"})
+    db_session.add(box)
+    db_session.commit()
+    device = _artnet_device(db_session)
+    pl = _make_pl(db_session)
+    grand_master.apply(box.id, {1: 200})
+    await pl.dmx.send(device.id, {1: 200})
+
+    with pytest.raises(OSError):  # le bloc doit encore pouvoir le dire
+        await grand_master.set_level(pl, 0)
+    assert dmx.get_channels(device.id)[0] == 0

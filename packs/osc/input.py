@@ -35,6 +35,9 @@ _index_at = 0.0
 _busy: set[str] = set()
 _pending: dict[str, tuple[str, list]] = {}
 _tasks: set[asyncio.Task] = set()
+# Dernière valeur reçue par adresse écoutée, qu'une vue ouverte s'en soit servie ou non : donnée au
+# flow (`ctx["previous_v"]`), comme pour un fader MIDI.
+_positions: dict[str, float] = {}
 
 
 def _get_engine():
@@ -84,11 +87,14 @@ async def _run(address: str, args: list) -> None:
         widgets = [w for w in session.exec(select(Widget).where(Widget.id.in_(wanted))).all()
                    if not active or w.view_id in active]
         value = _normalize(args)
+        previous = _positions.get(address)
+        _positions[address] = value
         for widget in widgets:
             if widget.block_flow is None:
                 continue
             context = {
                 "v": value,
+                "previous_v": previous,
                 "address": address,
                 "args": args,
                 "widget_id": widget.id,
@@ -99,8 +105,10 @@ async def _run(address: str, args: list) -> None:
             # Diffusé AVANT le flow, comme le clic et le MIDI : le flash et l'enregistreur de
             # séquence suivent l'appui, pas la fin d'un flow long (fondu, banque audio).
             await live.broadcast({"type": "widget_triggered", "widget_id": widget.id})
-            await run_flow(widget.block_flow.graph_data, context, session)
-            await live.broadcast({"type": "widget_value", "widget_id": widget.id, "v": value})
+            log = await run_flow(widget.block_flow.graph_data, context, session)
+            # `shown_v` : un bloc n'a pas suivi le geste et dit où en est resté le widget.
+            shown = log.context.get("shown_v", value)
+            await live.broadcast({"type": "widget_value", "widget_id": widget.id, "v": shown})
 
 
 async def _drain(address: str, args: list) -> None:

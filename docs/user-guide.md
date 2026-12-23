@@ -72,7 +72,8 @@ Un élément posé dans une vue : un bouton, un fader, un potentiomètre, une é
 un afficheur de projecteur. La liste dépend de ce qui est installé chez toi ; la palette de
 l'éditeur de vue te la montre.
 
-Chaque widget a **son apparence** (son libellé, sa couleur) et **sa position** dans la grille. Il
+Chaque widget a **son apparence** (son libellé, sa couleur) et **sa position** dans la grille. Le texte
+d'un pad s'adapte à sa couleur : sombre sur un fond clair, clair sur un fond foncé. Un widget
 porte aussi un numéro, affiché dessus dans l'éditeur, qui sert à le désigner depuis certains
 blocs.
 
@@ -121,7 +122,7 @@ existent.
 Un ensemble qui apporte une famille de choses : `dmx` apporte les projecteurs, les mémoires et les
 blocs de lumière ; `audio` la lecture de son ; `projection` les images, les vidéos, la caméra et les surtitres sur un vidéoprojecteur ; `midi` les contrôleurs ; `osc` le dialogue avec
 d'autres logiciels ; `scheduler` les horaires ; `sauvegarde` les copies de sécurité ; `sequences` les
-timelines ; `simu` le simulateur lumière en 3D. Le pack `base` est là dans toute installation.
+timelines ; `simu` le simulateur lumière en 3D ; `verrou` le verrou de spectacle ; `signaux` les signaux et les messages avec les coulisses ; `verification` la vérification avant de jouer ; `exemples` le projet d'exemple. Le pack `base` est là dans toute installation.
 
 Ce qu'il faut en retenir : **la liste des blocs, des widgets et des types d'objets dépend des
 packs installés.** Si une brique décrite ici n'apparaît pas chez toi, c'est que son pack n'y est
@@ -139,7 +140,7 @@ Deux menus et deux entrées :
 | | |
 |---|---|
 | **Construire** | Vues · Modèles de vue · Bibliothèque de blocs · Macros, puis ce que les packs y ajoutent — Simulateur |
-| **Déclarer** | Périphériques, puis ce que les packs ajoutent — Projecteurs, Modèles de projecteur, Mémoires, Objets connectés, Projection, Salles, Séquences, Sortie audio, Surtitres |
+| **Déclarer** | Périphériques, puis ce que les packs ajoutent — Projecteurs, Modèles de projecteur, Mémoires, Objets connectés, Projection, Salles, Séquences, Sortie audio, Surtitres, Table lumière, Vérifier avant le spectacle, Verrou de spectacle |
 | **Projets** | changer de projet, exporter, importer |
 | **Aide** | ce guide, et la référence pour écrire du code |
 
@@ -192,6 +193,36 @@ restent, à la mise à jour comme à la désinstallation.
 
 Tu préfères le terminal ? La même page donne deux commandes avec `uv`, qui font la même chose
 (détails dans deploy.md).
+
+### Suivre un tutoriel
+
+Les [tutoriels](https://padloom.fr/tutoriels.html) du site mènent à un résultat geste par geste, avec des
+images et une courte vidéo. Quatre tutoriels pour débuter montent une petite pièce, du premier projecteur à la
+représentation : allumer un projecteur, créer des ambiances, lancer des sons, tout jouer au GO. Quatre autres
+la mènent devant un public : patcher d'après un plan de feu, préparer la lumière dans le simulateur, brancher
+un contrôleur MIDI, tenir la représentation. Les quatre derniers, avancés, éclairent un concert à la main,
+projettent des images et des surtitres, calent la lumière sur une bande-son et apprennent à écrire ses
+premiers scripts. Le premier prend 20 minutes. Un seul demande du matériel, celui du contrôleur.
+
+### Regarder un exemple
+
+Une installation neuve contient déjà un projet **Exemples**. Choisis-le dans le sélecteur de projet,
+en haut à droite, puis ouvre la vue *Accueil* dans le Player : chaque bouton ouvre une régie prête à jouer,
+par exemple une pièce de théâtre menée au GO, une fête dans une salle des fêtes, un pupitre où créer ses lumières ou un
+mix de deux morceaux, et arrête la précédente. Il y en a une pour téléphone, et une pour la tablette du régisseur plateau, *Coulisses*, qui s'ouvre
+sans rien arrêter.
+Toutes s'essaient sans rien brancher : pour voir la lumière en 3D pendant que tu joues, ouvre
+*Construire → Simulateur*, puis **Direct ↗**, à côté du Player.
+
+Pour voir comment un bouton est fait, ouvre sa vue dans *Construire → Vues*, puis la page de blocs du
+bouton. Modifie ce que tu veux : aucun ordre ne part sur le réseau, le projet d'exemple n'envoie qu'à
+cet ordinateur. Les sons, eux, s'entendent. Si le projet ne te
+sert plus, supprime-le dans *Projets* : il ne revient pas.
+
+Une installation qui servait déjà avant cette nouveauté ne reçoit pas ce projet. Le détail est dans
+[packs/exemples.md](packs/exemples.md). La page [Tutoriels](https://padloom.fr/tutoriels.html) du site montre
+comment on se sert des régies *Théâtre*, *Concert*, *Son*, *Spectacle sur bande* et *Régie de poche* pendant une
+représentation, en images et en vidéo.
 
 ### Une première surface
 
@@ -250,7 +281,10 @@ Après l'import, une liste **À vérifier** signale ce qui dépend de la machine
 - **Fichiers** — les sons, les images et les vidéos que les blocs utilisent, copiés dans la bibliothèque de
   cette machine. Un fichier déjà présent et identique est réutilisé ; s'il existe avec un contenu
   différent, le nouveau est importé sous un autre nom. Le bilan de l'import compte les images avec
-  les sons.
+  les sons. Un fichier qu'un **script** nomme en entier (`pl.audio.play("orage.wav")`) part aussi, dans un bloc,
+  une séquence, une macro ou le script de démarrage d'une vue. Mais si l'import a dû le renommer, le script
+  garde l'ancien nom : corrige-le, le bilan de l'import te dit lequel et où. Sans cela, il jouerait
+  le fichier qui portait déjà ce nom sur cet ordinateur. Les [corrections de volume](#mettre-les-sons-au-même-niveau) acceptées arrivent avec eux.
 - **Blocs perso** — les blocs que tu as écrits toi-même et que le projet utilise voyagent dans
   l'archive (avec la commande `padloom2` : ceux enregistrés dans le dossier de données, y compris
   tes copies personnalisées de blocs de pack). Ce sont des fichiers **Python exécutés par le serveur** : l'import ne les installe
@@ -263,7 +297,9 @@ Après l'import, une liste **À vérifier** signale ce qui dépend de la machine
   arrive avec ce champ vide : choisis-en un autre, ou retire le bloc.
 
 Ne voyagent pas : les **bibliothèques globales** (modèles de vue, modèles de projecteur), qui ne
-sont rattachées à aucun projet, et les fichiers désignés par un chemin complet. Le mode aveugle,
+sont rattachées à aucun projet, et les fichiers désignés par un chemin complet. Un fichier dont un script
+fabrique le nom au moment de jouer (`f"cue-{n}.wav"`) ne part pas non plus, et l'export ne peut pas le
+signaler : copie-le à part, puis importe-le sous le même nom. Le mode aveugle,
 les niveaux de submaster et les effets en cours ne sont pas des données de projet — ils ne vivent
 que le temps que le serveur tourne.
 
@@ -315,6 +351,64 @@ ce qui a été fait depuis n'y est plus. Pour une seule vue, regarde d'abord ses
 Pour **récupérer un seul projet** sans perdre le reste : reviens à la sauvegarde, exporte ce projet,
 arrête padloom2, remets `padloom2-avant-retour.db` à sa place sous le nom `padloom2.db`, relance et
 importe le projet.
+
+### Préparer un ordinateur de secours
+
+Un second ordinateur, prêt avant la représentation, permet de finir le spectacle si le premier lâche.
+padloom2 ne garde pas les deux à jour : le second reste tel que tu l'as laissé, et c'est toi qui passes de
+l'un à l'autre.
+
+**Le préparer.** Installe la **même version** de padloom2 sur les deux, de préférence avec le même système.
+Puis choisis :
+
+| | Copier le dossier de données | Exporter, puis importer le projet |
+|---|---|---|
+| Pour | un ordinateur qui ne sert qu'à ça | un ordinateur qui a déjà ses propres projets |
+| Ce qui arrive | tout : les projets, tous les sons, images et vidéos, les modèles, tes blocs | ce que décrit [Emporter un projet](#emporter-un-projet-sur-une-autre-machine) |
+| Ce qui était sur le second | est **remplacé** | reste |
+| L'adresse d'une vue | garde son numéro | en change |
+
+Pour copier le dossier de données :
+
+1. **Quitte padloom2 sur les deux ordinateurs.**
+2. Sur le second, renomme son dossier de données (tableau des [sauvegardes](#les-sauvegardes-automatiques))
+   en `padloom2-avant`. Ne le supprime pas : tu pourras le remettre.
+3. Copie celui du premier à la place, par une clé USB par exemple, sous le nom `padloom2`.
+4. Relance. Si le premier était [verrouillé](#verrouiller-le-spectacle), le second l'est aussi : déverrouille-le
+   pour finir les réglages.
+
+Refais la copie après chaque changement : une vue corrigée sur le premier ne l'est pas sur le second.
+
+**Régler ce qui dépend de l'ordinateur.** Avec les appareils branchés sur le second :
+
+- **Périphériques** : choisis de nouveau le port de chaque contrôleur MIDI et de chaque boîtier DMX USB. Un
+  boîtier Art-Net garde son adresse, à condition que le second ordinateur soit sur le même réseau ;
+- **Sortie audio** : choisis-la dans *Déclarer → Sortie audio*, même si tu as copié le dossier de données : la
+  carte son du second n'a sans doute pas le même nom. Chaque ordinateur garde ensuite son choix ;
+- **Tablettes, écran de projection, téléphones des coulisses** : l'adresse n'est plus la même. Ouvre chaque page
+  une fois avec l'adresse réseau du second, et garde-la en favori. Le calage de l'image et la caméra sont à
+  refaire sur cette nouvelle adresse ;
+- **Un logiciel qui envoie de l'OSC à padloom2** : note où changer l'adresse vers laquelle il envoie.
+
+**L'essayer pour de vrai.** Quitte padloom2 sur le premier, ouvre
+[Vérifier avant le spectacle](#vérifier-avant-le-spectacle) sur le second, puis joue le début : chaque projecteur,
+un son, une image, chaque contrôleur.
+
+> ⚠️ **Un seul des deux joue à la fois.** padloom2 renvoie la lumière sans arrêt : deux ordinateurs reliés au même
+> boîtier Art-Net se la disputent. Pendant la représentation, garde le second allumé sans y toucher à un pad.
+
+**Passer sur le second :**
+
+1. Arrête padloom2 sur le premier, ou débranche-le du réseau s'il ne répond plus.
+2. Branche sur le second les contrôleurs, le boîtier DMX USB et le câble de son. Regarde *Sortie audio*.
+3. Ouvre les tablettes et l'écran de projection à la nouvelle adresse.
+4. Rappelle d'abord une **mémoire complète**. Le second ne sait pas ce qui était allumé : il croit tout éteint, et
+   ton premier geste éteint les canaux qu'il ne règle pas.
+5. Reprends la conduite à la main : elle repart du début. Le chronomètre de représentation, les effets,
+   les submasters et les sons en cours sont à relancer aussi.
+
+Si *Déclarer → Table lumière* propose une lumière d'avant, regarde sa date : elle vient du jour de la copie, pas
+de la soirée.
 
 ---
 
@@ -395,6 +489,7 @@ Rangée **par pack**, avec une recherche. Ce qui est livré :
 | Widget | Ce qu'il fait |
 |---|---|
 | Pad | bouton : déclenche à l'appui, et éventuellement au relâchement |
+| Pad (appui long) | bouton qui ne part que si on le garde appuyé, deux secondes par exemple ([quand s'en servir](#protéger-un-pad-dun-appui-involontaire)) |
 | Fader | une valeur continue, en glissière |
 | Fader (au relâchement) | une valeur continue, en glissière — n'envoie qu'au relâchement du geste, pas pendant |
 | Knob | une valeur continue, en molette |
@@ -404,6 +499,7 @@ Rangée **par pack**, avec une recherche. Ce qui est livré :
 | Texte | un champ de texte modifiable en direct |
 | Horloge | affiche l'heure, et déclenche son flow à une heure précise |
 | Minuteur | compte à rebours ou chronomètre, déclenche à zéro |
+| Chronomètre de représentation | depuis combien de temps le spectacle dure, le même temps sur tous les écrans |
 | Liste à cocher | une liste de cases à cocher |
 | Conduite | la liste des passages du spectacle, qui suit tes pads : passage en cours, passages joués, et la note qui dit quand lancer la suite |
 | Conduite avec GO | la même liste, avec un gros bouton **GO** qui lance le pad du passage suivant |
@@ -419,15 +515,57 @@ Rangée **par pack**, avec une recherche. Ce qui est livré :
 | Faisceau (de face) | `dmx` | le faisceau d'un projecteur vu de face, en direct |
 | Tache au sol (de dessus) | `dmx` | la tache qu'un projecteur fait au sol, vue de dessus |
 | Lecteur audio | `audio` | forme d'onde, minutage, déplacement à la souris — affiche **la lecture en cours**, pas forcément celle qu'il a lancée |
+| Liste de sons | `audio` | les sons d'un dossier : en toucher un le choisit, pour le jouer ou le préparer ([comment faire](#choisir-un-son-en-jouant)) |
 | Vumètre | `audio` | le niveau sonore d'un groupe de lecture, en direct |
 | Spectre | `audio` | le niveau par bandes de fréquences, en direct — de 1 à 30 colonnes, au choix |
 | Case de spectre | `audio` | une case d'un spectre en barres : s'allume quand sa colonne atteint son palier — à l'écran **et** sur le contrôleur |
 | Écran du public | `projection` | ce qui est projeté, et ce qui ne va pas : aucun écran ouvert, son coupé, fichier illisible, caméra absente — relu toutes les 2 secondes |
 | Surtitres | `projection` | le surtitre que le public lit, celui que donnera le prochain appui, et la place dans la liste |
+| Signal | `signaux` | prévient un poste des coulisses, « Prépare-toi » puis « Top », et montre la réponse ([comment faire](#prévenir-les-coulisses-sans-parler)) |
+| Messages | `signaux` | quatre messages tout prêts entre deux écrans, dans les deux sens, et vers les téléphones des coulisses : qui l'envoie, depuis quand, et s'il a été vu ([comment faire](#échanger-des-messages-avec-les-coulisses)) |
 | Moniteur de séquence | `sequences` | les pistes, les blocs et la tête de lecture d'une séquence qui tourne |
 | Pad de séquence | `sequences` | un pad qui s'allume tant que **sa** séquence joue (orange en pause), avec une barre de progression en bas ; ses blocs font ce que tu veux, comme un pad |
 
-Le Minuteur et la Liste à cocher ne gardent pas leur état : recharger la page les remet à zéro.
+Le Minuteur et la Liste à cocher ne gardent pas leur état : recharger la page les remet à zéro. Le
+Chronomètre de représentation, lui, le garde.
+
+### Quand le réseau coupe
+
+Wifi perdu un instant, tablette rallumée, padloom2 redémarré : la page du Player se relie toute seule, en
+quelques secondes, et relit l'état de la lumière et des séquences. Tu n'as pas à la recharger.
+
+- Un pad touché pendant la coupure ne répond pas. Selon la panne, un message rouge le dit, ou l'ordre part en
+  retard, au retour du réseau : regarde ce qui se passe avant de le toucher de nouveau.
+- Le script de démarrage de la vue n'est pas relancé, pour ne pas ramener la vue à son début en plein
+  spectacle. Il l'est si padloom2 a redémarré, ou si tu recharges la page et que cette vue n'est ouverte sur
+  aucun autre écran.
+- Une couleur donnée à un pad pendant la coupure n'est pas rattrapée : elle revient au prochain changement.
+
+### Chronométrer la représentation
+
+Le **Chronomètre de représentation** dit depuis combien de temps le spectacle dure. Son seul réglage est
+son libellé.
+
+| Ce que tu fais | Ce qui se passe |
+|---|---|
+| **▶ Démarrer** | le temps part de zéro |
+| **■ Arrêter** | le temps s'arrête et passe en orange |
+| **▶ Reprendre** | il repart d'où il en était : la durée de l'arrêt n'est pas comptée |
+| **↺**, gardé appuyé **deux secondes** | il revient à zéro. Ce bouton n'apparaît que chronomètre arrêté |
+
+- **Il y a un chronomètre par projet.** Pose le widget dans plusieurs vues, ou ouvre la même vue sur une
+  tablette : le temps est le même partout. L'arrêter sur un écran l'arrête sur tous, en deux secondes au plus.
+- **Il continue sans toi** : page rechargée, vue changée, onglet en arrière-plan, padloom2 relancé. Le temps
+  pendant lequel padloom2 était éteint est compté aussi.
+- Il garde donc le temps de la veille tant que personne ne le remet à zéro : fais-le avant d'ouvrir la salle.
+- Il marche quand le [spectacle est verrouillé](#verrouiller-le-spectacle).
+- « padloom2 ne répond pas » : le temps affiché continue d'avancer, mais les boutons n'ont plus d'effet
+  jusqu'au retour de la liaison.
+- L'heure de la tablette n'a pas d'importance. Celle de l'ordinateur où tourne padloom2, si : la changer
+  pendant la représentation décale le temps d'autant.
+
+Dans un petit widget, les boutons n'ont que leur symbole. Pour un compte à rebours, un entracte par
+exemple, prends le **Minuteur**.
 
 ### Suivre le spectacle avec une conduite
 
@@ -437,7 +575,7 @@ lance rien lui-même.
 
 **Préparer la liste**
 
-1. Pose une **Conduite** dans **la même vue que tes pads** et sélectionne-la.
+1. Pose une **Conduite** dans **la même vue que tes pads** et sélectionne-la. Pour un autre écran, vois plus bas.
 2. Dans le panneau de droite, **Modifier les passages**, puis **Reprendre les pads de la vue** :
    une ligne par pad, de haut en bas et de gauche à droite.
 3. Remets les lignes dans l'ordre du spectacle avec **↑** et **↓**, retire celles de trop avec **×**.
@@ -466,6 +604,24 @@ liste.
   l'écran n'est pas noté.
 - Où tu en es est gardé si tu recharges la page, mais sur cet écran seulement. Sur une tablette
   ouverte en cours de spectacle, la liste part de zéro.
+
+**La suivre sur un second écran**
+
+Le régisseur plateau, à côté de la scène, veut savoir où en est la pièce sans pouvoir la lancer.
+
+1. Crée une vue pour son écran et poses-y une **Conduite**.
+2. Dans **Suivre une autre conduite**, choisis celle de ta régie, avec ou sans GO. La liste montre la vue, puis
+   le libellé : « Régie — Conduite ».
+
+Elle affiche les mêmes passages et avance avec les pads de la régie. Les passages se modifient dans la conduite
+suivie, pas ici.
+
+- **Ouvre l'écran avant le début.** Ouvert en cours de pièce, il ne montre aucun passage en cours : la liste se
+  place au prochain pad lancé par la régie, et les passages d'avant restent décochés. Coche-les à la main.
+- **Repartir du début** et les coches faites à la main ne valent que pour l'écran où tu les touches.
+- « Conduite suivie illisible » : elle a été supprimée, ou padloom2 ne répond pas.
+
+La vue d'exemple *Coulisses* est faite ainsi ([la fiche](packs/exemples.md)).
 
 **Garder une feuille de secours**
 
@@ -554,6 +710,40 @@ même pad peut en avoir plusieurs.
 Avant le spectacle, essaie chaque bouton de la télécommande : selon les modèles, ils envoient des
 flèches ou *Page suivante* et *Page précédente*.
 
+### Protéger un pad d'un appui involontaire
+
+Un doigt qui effleure la tablette, et c'est le noir en pleine scène. Pour les gestes qu'on ne veut jamais
+lancer par erreur (le noir, *Panic*, un GO isolé), pose un **Pad (appui long)** à la place d'un pad
+ordinaire. Ses blocs se règlent de la même façon.
+
+Dans le panneau de droite, **Garder appuyé (secondes)** : de 0,5 à 10, deux secondes au départ.
+
+Pendant l'appui, un anneau fait le tour du pad et un décompte s'affiche. Le pad part à zéro, une seule
+fois, même si tu continues d'appuyer. Au clavier, sélectionne-le avec **Tab**, puis garde **Espace** ou
+**Entrée** enfoncée.
+
+| Ce que tu fais | Ce qui se passe |
+|---|---|
+| tu relâches avant la fin | rien ne part, le pad affiche **Relâché trop tôt** |
+| ton doigt glisse hors du pad, même s'il y revient | rien ne part |
+| un autre doigt ou une autre touche appuie, n'importe où sur l'écran | rien ne part |
+| un doigt est déjà posé ailleurs, sur un fader par exemple | l'appui ne compte pas : **Un seul doigt** |
+| la vue change ou est modifiée, tu passes à une autre fenêtre, l'écran se met en veille | rien ne part |
+| la liaison avec padloom2 est coupée à la fin de l'appui | rien ne part, même quand elle revient : **Pas de réponse : rien n'est parti** |
+
+**Envoyé** veut dire que padloom2 répondait et que l'ordre est parti. Comme pour tout autre pad, le contour
+du pad clignote quand padloom2 l'a reçu.
+
+> ⚠️ **L'appui long ne vaut qu'à l'écran.** Un bouton de contrôleur MIDI ou un message OSC lié à ce pad le lance
+> **tout de suite, même d'un appui bref**. Un bloc *Déclencher un widget* et une séquence aussi. Pour qu'il
+> reste protégé, ne lui associe pas de contrôleur. Si tu lui as lié un bouton MIDI, l'éditeur de vue le
+> rappelle sur le pad ; pour l'OSC, il n'affiche rien.
+
+- Une **Conduite**, une **Conduite avec GO** et un **Clavier** ne le proposent pas dans leur liste de pads : ils le
+  lanceraient sans attendre.
+- Il marche quand le [verrou de spectacle](#verrouiller-le-spectacle) est mis.
+- Garde un pad ordinaire pour ce qui doit partir sans délai, un arrêt d'urgence par exemple.
+
 ### Prévisualiser un plateau
 
 Tu peux préparer une conduite sans avoir le matériel sous la main. Patche tes projecteurs avec
@@ -594,8 +784,8 @@ du panneau, le retire avec son flow (confirmation demandée).
 d'un widget et ceux de la grille. Annuler une **suppression** recrée le widget à l'identique, son
 numéro, ses blocs et ses déclencheurs compris.
 
-L'historique ne dure que le temps de la page : il est vidé quand tu quittes l'éditeur. Les
-modifications faites dans l'éditeur de blocs ne sont pas concernées.
+L'historique ne dure que le temps de la page : il est vidé quand tu quittes l'éditeur. L'éditeur de
+blocs a le sien, à part.
 
 ### Copier et coller un widget
 
@@ -654,6 +844,7 @@ fader — à une suite de blocs.
 | tester | clic droit sur un bloc → **Déclencher** exécute tout le flow |
 | voir le code d'un bloc | double-clic sur le bloc : son code Python s'affiche en lecture seule |
 | supprimer | clic droit sur un bloc → **Supprimer** |
+| annuler, rétablir | **↶** et **↷** en haut, ou **Ctrl+Z** / **Ctrl+Maj+Z** (⌘ sur Mac) |
 | enregistrer | rien à faire, c'est automatique |
 
 Un bloc peut avoir plusieurs sorties et alimenter plusieurs blocs en parallèle. Le Déclencheur ne
@@ -662,6 +853,22 @@ peut pas être supprimé s'il est le seul du canevas : un flow a toujours au moi
 Le bloc **Script Python**, et tout champ de code, s'écrit dans un éditeur avec coloration et
 autocomplétion. **⤢ Agrandir** ouvre le même code dans une fenêtre plus large ; les deux restent
 synchronisés.
+
+### Annuler et rétablir dans les blocs
+
+**↶** défait l'ajout, le déplacement, la suppression d'un bloc, ses réglages et ses liens ; **↷** les
+remet. Laisse la souris sur un bouton pour lire ce qu'il va défaire ou refaire.
+
+- Un glissé, ou une frappe continue dans un réglage, compte pour une seule étape. Un bloc supprimé
+  revient avec ses liens.
+- L'état annulé est enregistré tout de suite : le pad joue ce que tu vois.
+- **Pendant que tu tapes** dans un champ ou dans du code, **Ctrl+Z** défait ta frappe, dans ce champ
+  seulement. Pour revenir plus loin, prends le bouton **↶**, ou clique d'abord sur le canevas.
+- La liaison avec un bouton MIDI, réglée sur le Déclencheur, n'est pas concernée : change-la ou
+  retire-la à la main.
+- L'historique garde les cent dernières étapes. Il est vidé quand tu quittes la page ou la recharges.
+- Si l'enregistrement est refusé, par exemple spectacle verrouillé, le message s'affiche en rouge et
+  l'écran revient à ce qui est enregistré.
 
 ### La valeur du geste
 
@@ -692,6 +899,7 @@ La palette est rangée **par pack**. Les blocs marqués d'un fondu prennent une 
 | Étape suivante (GO) | le nom d'une liste (partagé entre plusieurs pads), le nombre d'étapes (8 maximum), ce qui se passe après la dernière | `1` à `8` |
 | Remettre à zéro une liste d'étapes | le nom de la liste à remettre à zéro | `default` |
 | Ignorer un double appui | une durée en secondes — le premier appui passe, ceux qui le suivent de trop près sont ignorés ; [quand s'en servir](#éviter-quun-double-appui-relance-tout) | `passed`, `ignored` |
+| Reprise douce d'un fader | — ; retient un fader physique tant qu'il n'a pas rejoint la valeur en place ; [quand s'en servir](#éviter-quun-fader-fasse-sauter-la-lumière) | `passed`, `held` |
 | Selon l'origine | — | `http`, `midi`, `osc`, `schedule`, `autre` |
 | Basculer état | une clé (nom libre) — un oui/non propre au widget | `on`, `off` |
 | Couleur du widget | une couleur — poussée à l'écran, oubliée au rechargement | `default` |
@@ -699,7 +907,7 @@ La palette est rangée **par pack**. Les blocs marqués d'un fondu prennent une 
 | Commande widget | une commande et ses paramètres — voir plus bas | `default` |
 | Changer de vue | la vue à afficher | `success`, `error` |
 | Déclencher un widget | le widget visé, dans n'importe quelle vue du projet — son flow tourne comme si on l'avait touché ; **Valeur** (facultative, 0 à 1) : comme si on avait mis ce fader à cette valeur, et le fader bouge à l'écran | `default` |
-| Appel HTTP | la méthode et l'adresse | `success`, `error` |
+| Appel HTTP | la méthode, l'adresse, et un **contenu** facultatif, par exemple `{"on": true}` ([commander une ampoule ou une prise](#commander-une-ampoule-ou-une-prise-connectée)) | `success`, `error` |
 | Panic (tout couper) | — coupe les sons, les séquences, les effets, les sorties, l'écran de projection, et annule les attentes en cours | `default` |
 
 Les compteurs d'**Étape suivante** et les états de **Basculer état** repartent à zéro quand le
@@ -710,21 +918,23 @@ serveur redémarre.
 | Bloc | Réglages | Sorties |
 |---|---|---|
 | Régler des canaux DMX | un périphérique, des canaux et leurs valeurs, un **fondu** | `success`, `error` |
-| Régler des projecteurs | des projecteurs (vide = ceux qui sont sélectionnés), un ou plusieurs **rôles** à régler, un **fondu** — chaque projecteur applique le rôle sur son propre canal ; ceux qui n'ont pas ce rôle sont ignorés | `success`, `error` |
+| Régler des projecteurs | des projecteurs (vide = ceux qui sont sélectionnés), un ou plusieurs **rôles** à régler, choisis dans la liste de ceux de tes projecteurs, un **fondu** — chaque projecteur applique le rôle sur son propre canal ; ceux qui n'ont pas ce rôle sont ignorés | `success`, `error` |
 | Régler le Nième rôle de la sélection | le rang du rôle, la valeur (au fader ou fixe), un **fondu** | `success`, `error` |
 | Afficher les rôles de la sélection | le premier fader, le premier pad, combien — écrit sur chaque fader le rôle qu'il règle vraiment | `default` |
-| Sélection projecteurs | des projecteurs, et le mode : remplace / ajoute / bascule | `default` |
+| Sélection projecteurs | des projecteurs, et le mode : Remplace, Ajoute ou Bascule | `default` |
 | Éclairer les pads de sélection | le premier pad de la rangée, combien, la veilleuse en % — à poser après une sélection | `default` |
 | Rappeler une mémoire | la mémoire, un **fondu** | `success`, `error` |
+| Rappeler une mémoire (montée et descente) | la mémoire, un temps pour les canaux qui **montent**, un autre pour ceux qui **descendent** ([lequel prendre](#rappeler-une-mémoire-avec-deux-temps)) | `success`, `error` |
 | Enregistrer une mémoire | un nom (facultatif) — crée une mémoire avec les canaux touchés depuis le dernier enregistrement | `success`, `error` |
-| Enregistrer dans une mémoire | la mémoire à écraser — elle garde son nom | `success`, `error` |
+| Enregistrer dans une mémoire | la mémoire à remplacer — elle garde son nom, et **perd** ce que tu n'as pas touché | `success`, `error` |
+| Corriger une mémoire | la mémoire à corriger — seuls les canaux retouchés changent, elle **garde** tous les autres ([lequel prendre](#corriger-une-mémoire)) | `success`, `error` |
 | Oublier les canaux touchés | — repart à zéro sans rien enregistrer | `default` |
 | Couleur d'après une mémoire | la mémoire, le widget visé, la luminosité en % — donne au pad la couleur que sa mémoire produirait | `success`, `error` |
 | Submaster (niveau d'une scène) | une mémoire ; son niveau vient du fader ou d'une valeur fixe | `success`, `error` |
 | Donner une mémoire à un fader | la mémoire et le numéro du fader — c'est l'assignation d'une console | `success`, `error` |
 | Niveau du fader (mémoire donnée) | le numéro du fader et son niveau — joue la mémoire qu'on lui a donnée, quelle qu'elle soit | `success`, `error` |
 | Grand master (niveau général) | le niveau, au fader ou fixe — s'applique à tout ce qui sort | `default` |
-| Effet sur des projecteurs | un nom, une forme (sinus, triangle, carré, chenillard, aléatoire), les projecteurs et le rôle animé, min et max, période, décalage, largeur, durée, ce qui se passe à la fin | `success`, `error` |
+| Effet sur des projecteurs | un nom, une forme (sinus, triangle, carré, chenillard, aléatoire), les projecteurs et le rôle animé (choisi dans la liste de ceux de tes projecteurs), min et max, période, décalage, largeur, durée, ce qui se passe à la fin | `success`, `error` |
 | Effet sur des canaux DMX | pareil, mais sur des canaux (`1, 3-5`) d'un périphérique | `success`, `error` |
 | Arrêter l'effet | son nom (vide = tous), et si on remet les valeurs d'avant | `default` |
 | Entrer en mode aveugle | — | `blind` |
@@ -737,10 +947,15 @@ serveur redémarre.
 | Bloc | Réglages | Sorties |
 |---|---|---|
 | Lecture audio | un fichier, un groupe de lecture, le mode (exclusif / superposé), la position de départ, le volume | `on_start`, `on_end`, `error` |
+| Lecture du son choisi | un groupe, le volume, un **fichier de départ** — joue le son touché dans une *Liste de sons*, et le fichier de départ tant que rien n'a été choisi ; ce qui jouait sur le groupe est coupé net | `on_start`, `on_end`, `error` |
+| Lecture en fondu | un fichier, un groupe, la durée du **fondu**, la position de départ, le volume — le son monte du silence au volume ; ce qui jouait sur le groupe est coupé net | `on_start`, `on_end`, `error` |
+| Fondu enchaîné (audio) | les mêmes réglages — le son en cours sur le groupe descend pendant que le nouveau monte, puis s'arrête | `on_start`, `on_end`, `error` |
+| Lecture d'un extrait | un fichier, un groupe, le début et la fin en secondes, le nombre de lectures (0 = sans fin), le volume, un **fondu** d'entrée — ce qui jouait sur le groupe est coupé net | `on_start`, `on_end`, `error` |
 | Lecture / Pause | un fichier, un groupe, la position de départ, le volume — 1er appui lecture, suivant pause, puis reprise | `on_start`, `on_end`, `paused`, `resumed`, `error` |
 | Lecture (banque de chansons) | un fichier, un groupe, le volume — reprend au même pad, passe au morceau d'un autre pad du même groupe | `on_start`, `on_end`, `paused`, `resumed`, `error` |
 | Arrêt audio | un groupe, un **fondu** | `default` |
 | Volume (audio) | un groupe, un niveau (au fader ou fixe), un **fondu** | `default` |
+| Vitesse au fader (audio) | un groupe, la **course** en % — au milieu la vitesse est normale, en haut le son va plus vite et monte, en bas il ralentit et descend ([à savoir](#changer-la-vitesse-dun-son)) | `default` |
 | Passe-bas au fader (audio) | un groupe — l'ouverture du filtre suit le fader : en haut rien n'est filtré, en bas il ne reste que le grave | `default` |
 | Passe-haut au fader (audio) | un groupe — même chose à l'envers : en haut rien n'est filtré, en bas le grave a disparu. Se cumule avec le passe-bas | `default` |
 | EQ grave au bouton (audio) | un groupe — le grave (sous ~200 Hz) suit le bouton : au milieu le son est intact, à gauche le grave disparaît presque, à droite il est poussé | `default` |
@@ -808,6 +1023,32 @@ Déclencheur ─▶ Ignorer un double appui (1 s) ─ passed ─▶ Lecture audi
 
 Ce que fait un second appui **voulu**, plus tard, se règle avec le bloc audio : voir
 [Le son](#10-le-son).
+
+### Commander une ampoule ou une prise connectée
+
+Beaucoup d'appareils du réseau se commandent par une adresse web : leur notice donne une **méthode**
+(GET, PUT, POST…), une **adresse**, et souvent un **contenu** à envoyer avec. Ce contenu est écrit en
+JSON, une façon de noter des réglages : un nom entre guillemets, deux-points, sa valeur.
+
+Pose un bloc **Appel HTTP** et recopie ces trois choses. Par exemple, pour allumer :
+
+| Réglage | Valeur |
+|---|---|
+| Méthode | `PUT` |
+| URL | `http://192.168.1.50/lampe` |
+| Contenu (JSON) | `{"on": true}` |
+
+- **Contenu vide** : l'adresse est appelée sans rien d'autre. Avec GET, le contenu part aussi, mais la
+  plupart des appareils ne le lisent pas : prends la méthode de la notice.
+- **Les guillemets sont droits** (`"`), autour de chaque nom et de chaque texte. Vrai et faux s'écrivent
+  `true` et `false`, sans guillemets.
+- **Un contenu mal écrit n'est pas envoyé** : le bloc sort par `error`. Pour voir la ligne et la colonne
+  fautives, clique sur **Déclencher** sous les réglages du bloc : c'est écrit à `http_error`.
+- **`"$v"`, guillemets compris, prend [la valeur du geste](#la-valeur-du-geste)** : `{"niveau": "$v"}`
+  envoie `{"niveau": 0.5}` avec un fader à mi-course. Il doit être seul entre ses guillemets. Un simple
+  clic sur un pad n'a pas de valeur : `$v` part alors tel quel.
+- **Si l'appareil attend une autre échelle**, 0 à 254 par exemple, mets avant l'appel un bloc **Script
+  Python** avec `ctx["niveau"] = round(ctx["v"] * 254)`, puis écris `"$niveau"` dans le contenu.
 
 ### Piloter un widget depuis un bloc
 
@@ -899,6 +1140,48 @@ sans rien reconfigurer.
 Un pad envoie l'appui **et** le relâchement : c'est le même bouton, décrit deux fois. Une
 Condition `v > 0` sépare les deux dans le flow.
 
+Un [Pad (appui long)](#protéger-un-pad-dun-appui-involontaire) lié à un bouton physique part dès l'appui, même
+bref : il n'est protégé qu'à l'écran.
+
+### Éviter qu'un fader fasse sauter la lumière
+
+Un même fader sert à plusieurs vues : la face dans l'une, le volume dans l'autre. Tu reviens à la
+première, la face est à 80 %, mais le fader est resté à 20 % : au premier mouvement, la lumière
+tombe d'un coup.
+
+Pose un bloc **Reprise douce d'un fader** juste après le Déclencheur, dans chaque vue où ce fader
+sert, et branche la suite sur sa sortie `passed` :
+
+```
+Déclencheur ─▶ Reprise douce d'un fader ─ passed ─▶ Submaster
+```
+
+Le fader ne commande rien tant qu'il n'est pas revenu à la valeur en place. Dès qu'il l'atteint ou la
+dépasse, il reprend la main, et tout passe.
+
+**À l'écran**, le widget reste sur la valeur en place. Un trait jaune montre où est ton fader, et
+**▲ Monte** ou **▼ Descends** dans quel sens aller. Ils apparaissent au premier mouvement retenu, sur
+les widgets *Fader*, *Fader (au relâchement)* et *Knob*. La sortie `held` part à chaque mouvement
+retenu ; elle peut rester vide.
+
+| Situation | Ce qui se passe |
+|---|---|
+| tu bouges vite, sans avoir rien fait d'autre | tout passe, même si le contrôleur saute des valeurs |
+| tu bouges le fader **à l'écran** | ça passe toujours ; c'est cette valeur que le fader physique doit rejoindre ensuite, même sans changement de vue |
+| le fader est déjà à la bonne hauteur (à 2 % près) | rien n'est retenu |
+| premier mouvement après le démarrage de padloom2 | la valeur en place n'est pas connue : ça passe. Sauf pour le général et les submasters, dont le niveau est connu |
+| contrôleur débranché puis rebranché | le fader est retenu s'il a bougé entre-temps |
+| un *Panic*, un pad à valeur fixe ou une autre vue a changé le **général** ou un **submaster** | c'est ce nouveau niveau qu'il faut rejoindre. Relie la sortie `passed` directement au bloc de niveau |
+| une mémoire, un pad ou une séquence a changé **autre chose** (des canaux, un volume) | le bloc ne le voit pas : il attend la dernière valeur passée par ce widget, et la lumière ou le son peut sauter à cet endroit |
+| deux tablettes montrent deux vues qui utilisent ce fader | un fader MIDI n'en commande qu'une. Quand il passe à l'autre, il est retenu de la même façon |
+
+- **Pas sur un réglage présent dans plusieurs vues**, par exemple le même volume partout : le fader y est
+  déjà au bon niveau, et le bloc lui ferait rejoindre une ancienne valeur. Le général et les submasters
+  n'ont pas ce problème.
+- **Pas sur un fader qui suit la sélection** : la valeur à rejoindre serait celle du projecteur d'avant.
+- Un pad, une séquence ou un horaire passent toujours : le bloc ne retient que les faders et les
+  boutons rotatifs, en MIDI et en OSC.
+
 ### Déclencher par OSC
 
 Pack `osc`. padloom2 écoute les messages OSC sur le port UDP **9000** de la machine (réglable, et
@@ -928,7 +1211,11 @@ Quand un widget est lié à un pad coloré, un bloc peut y pousser une couleur �
 LED physique** allume l'écran et le bouton en même temps.
 
 Le pack `dmx` s'en sert tout seul : dès qu'un envoi touche les canaux d'un projecteur, le pad qui
-le représente prend sa couleur réelle, sans délai perceptible.
+le représente prend sa couleur réelle, sans délai perceptible. L'intensité compte : gradateur fermé,
+bouton éteint.
+
+Le contrôleur montre **la vue ouverte dans le Player**. Un son ou une lumière qui change pour un pad
+d'une autre vue n'allume rien sur le contrôleur.
 
 Un seuil à connaître : **une couleur trop sombre éteint la LED** tout en restant visible à
 l'écran. C'est ce qui permet à un pad d'être éteint au repos sur le contrôleur et quand même
@@ -964,6 +1251,128 @@ demande une connexion sécurisée, ce que l'adresse habituelle en `:8080` ne per
 est aussi servi en HTTPS sur `:8443` pour ça ; la procédure est dans deploy.md. En
 attendant, le bouton Plein écran donne le même résultat visuel sans rien installer.
 
+### Prévenir les coulisses sans parler
+
+Quelqu'un attend en coulisses pour tirer un rideau ou lancer une entrée. Avec le widget **Signal**, tu le préviens
+depuis la régie, et son téléphone sert de voyant.
+
+**En régie.** Pose un widget **Signal** par poste, et donne-lui un nom : « Cour », « Jardin ». C'est son seul
+réglage.
+
+**En coulisses.** Sur l'ordinateur, ouvre *Déclarer → Signaux* : chaque poste a son **QR code**. Relie le téléphone au même
+réseau et scanne le code avec son appareil photo : le poste s'ouvre, l'écran devient noir, « En attente ». Ajoute alors la
+page aux favoris, le poste est dans l'adresse.
+
+Sans appareil photo, tape l'adresse écrite au-dessus des codes, par exemple `http://192.168.1.20:8000/p/signaux`, puis
+choisis le poste.
+
+- **« Les téléphones ne peuvent pas joindre padloom2 »** : il a été lancé pour cet ordinateur seulement. Relance-le avec
+  l'option `--host 0.0.0.0`.
+- **Le code est scanné mais la page ne s'ouvre pas** : le téléphone est sur un autre réseau, souvent ses données mobiles, ou
+  le pare-feu de l'ordinateur bloque padloom2. Un ordinateur relié à deux réseaux, ou à un VPN, peut aussi donner la mauvaise
+  adresse : ouvre la page *Signaux* par l'adresse du bon réseau, les codes prennent celle-là.
+- **L'adresse de l'ordinateur peut changer** d'un jour à l'autre : scanne de nouveau si le favori ne répond plus.
+
+| En régie | Sur le téléphone |
+|---|---|
+| **Prépare-toi** | tout l'écran passe à l'orange, avec le mot en grand |
+| le widget affiche **Prêt** | la personne a touché l'écran, n'importe où |
+| **Top** | tout l'écran passe au vert, avec le mot en grand, puis revient au noir au bout de dix secondes |
+| **Annuler** | l'écran revient au noir |
+| un message du widget [Messages](#échanger-des-messages-avec-les-coulisses) | tout l'écran passe au bleu, ou au rouge pour « Problème ». Le toucher dit *vu* |
+
+Les mots sont toujours écrits : personne n'a besoin de distinguer l'orange du vert.
+
+**Un problème en coulisses ?** En bas du téléphone, garde **Problème** appuyé une seconde. Il s'affiche en régie, dans le widget
+**Messages**, avec le nom du poste. Le téléphone dit s'il a été vu, et par qui ; *Retirer*, gardé appuyé lui aussi, l'enlève. Le
+bouton reste là pendant un « Prépare-toi ». Il n'apparaît que si le projet a un widget **Messages**.
+
+> ⚠️ **Coupe la mise en veille du téléphone**, sinon son écran s'éteint et le signal ne se voit pas. Sur iPhone :
+> *Réglages → Luminosité et affichage → Verrouillage automatique → Jamais*. Sur Android : *Paramètres → Affichage →
+> Mise en veille de l'écran*, au plus long. La page garde elle-même l'écran allumé si elle est ouverte en HTTPS ;
+> ailleurs, le navigateur ne lui en donne pas le droit, et elle l'affiche.
+
+Avant la représentation : branche le téléphone, baisse sa luminosité, coupe sa sonnerie et ses notifications, puis
+essaie chaque poste depuis l'endroit où la personne se tiendra.
+
+- **Regarde le widget avant de compter dessus.** « Aucun téléphone » : la page est fermée, l'écran est éteint ou le
+  réseau ne porte pas jusque-là. Le signal ne sera pas vu.
+- **Si la liaison se coupe**, le téléphone affiche « Liaison perdue » et le widget « Aucun téléphone », en quatre
+  secondes au plus. La page se reconnecte seule et retrouve le signal en cours. Un signal resté bloqué n'arrive pas
+  en retard : le widget dit qu'il n'est pas parti, appuie à nouveau.
+- **Si padloom2 redémarre**, tous les postes repassent au repos.
+- **Deux téléphones sur le même poste** reçoivent le même signal, et le widget compte les réponses.
+- Les signaux marchent quand le [spectacle est verrouillé](#verrouiller-le-spectacle).
+
+La vue d'exemple *Coulisses* a trois postes prêts à essayer ([la fiche](packs/exemples.md)). Tout ce que le widget peut
+afficher est dans [packs/signaux.md](packs/signaux.md).
+
+### Échanger des messages avec les coulisses
+
+Si le régisseur plateau a une tablette avec une vue de padloom2, le widget **Messages** sert dans les deux sens, sans
+clavier : **Prêt**, **Attends**, **Problème**, **Retard 5 min**.
+
+1. Pose le widget **Messages** dans la vue de la régie, et nomme-le « Régie ».
+2. Pose-le aussi dans la vue de la tablette, dans le même projet, et nomme-le « Plateau ».
+3. Ouvre les deux vues dans le Player. En haut du widget, chacun lit *avec Plateau* ou *avec Régie* : la liaison est faite.
+
+Touche un message : il s'affiche en grand et en couleur sur l'autre écran, avec ton nom et son âge. **Celui qui le reçoit le
+touche**, et tu lis *Vu* au-dessus de tes boutons. Tant que tu lis *Pas encore vu*, il est à l'écran, mais personne n'a
+répondu.
+
+**Les téléphones des coulisses les reçoivent aussi**, ceux qui sont ouverts sur un poste de la page *Signaux* : plein écran,
+avec qui l'envoie et depuis quand. Un signal passe toujours devant ; le message pas encore vu revient ensuite. Si une tablette et
+un téléphone sont au même poste, *Vu : Plateau (1 sur 2)* dit qu'un seul des deux a répondu.
+
+- **Un seul message en place par poste** : le suivant le remplace, *Retirer* l'enlève. Le « Problème » d'un téléphone a sa place
+  à part : « Prêt » touché sur la tablette ne l'efface pas.
+- **Personne en face** : la page est fermée, l'écran est éteint ou le réseau ne porte pas. Vérifie aussi que les deux widgets
+  ont un nom **différent**, dans le même projet.
+- **Après une coupure**, un message arrivé en retard est dans un cadre en pointillés, avec son âge : ce n'est pas un nouveau.
+- **Si padloom2 redémarre**, les messages sont effacés, et chaque écran dit lequel renvoyer.
+- Aucun son, et les messages marchent quand le [spectacle est verrouillé](#verrouiller-le-spectacle).
+
+Les vues d'exemple *Théâtre* et *Coulisses* sont faites ainsi : ouvre l'une sur l'ordinateur, l'autre sur la tablette.
+
+Comme pour les signaux, coupe la mise en veille de la tablette, et essaie depuis l'endroit où elle servira. Tout ce que le
+widget peut afficher est dans [packs/signaux.md](packs/signaux.md#messages).
+
+### Vérifier avant le spectacle
+
+Avant l'arrivée du public, ouvre *Déclarer → Vérifier avant le spectacle*. La page regarde tout le projet et
+donne la liste de ce qui empêcherait de jouer :
+
+- un son, une image ou une vidéo qui n'est plus à sa place, un son que padloom2 ne sait pas lire ;
+- un bloc resté sans mémoire, sans fichier ou sans projecteur, ou qui en vise un que tu as supprimé ;
+- un contrôleur MIDI ou un boîtier DMX USB débranché, une sortie son absente, celle que tu as choisie ou celle par défaut ;
+- des projecteurs [mal adressés](#deux-projecteurs-sur-les-mêmes-canaux).
+
+Chaque ligne a un lien vers l'endroit à corriger. Corrige, reviens, clique sur **Vérifier à nouveau**. Quand
+tout va bien, la page affiche **Rien à signaler**.
+
+> ⚠️ Un univers Art-Net ou une cible OSC reçoit sans jamais répondre : padloom2 ne peut pas savoir s'il est
+> allumé. La page les range sous **À essayer toi-même**. « Rien à signaler » ne remplace donc pas un essai de
+> chaque appareil, lumière allumée et enceintes ouvertes.
+
+Vérifier ne lance aucun pad et n'envoie rien : tu peux le faire à tout moment, même spectacle verrouillé. Le
+détail est dans [packs/verification.md](packs/verification.md).
+
+### Verrouiller le spectacle
+
+Avant la représentation, *Déclarer → Verrou de spectacle* → **Verrouiller le spectacle**. À partir de là,
+plus rien ne peut être modifié ni effacé par accident, sur aucun écran : une vue, un bloc, une mémoire, un
+son importé. Tout ce qui se joue continue de marcher, depuis le Player comme depuis un contrôleur, y
+compris un pad qui enregistre une mémoire.
+
+Pour déverrouiller, garde le bouton de la même page appuyé **deux secondes**. Le verrou reste en place si
+padloom2 redémarre.
+
+> ⚠️ Pendant le verrou, l'éditeur de vue garde ses boutons. Si tu y déplaces un widget, il semble bouger et
+> un message rouge apparaît : rien n'est enregistré, recharge la page pour le revoir à sa place.
+
+Il n'y a pas de code : le verrou protège d'un geste malheureux, pas d'une personne qui voudrait nuire. Le
+détail de ce qui est refusé et permis est dans [packs/verrou.md](packs/verrou.md).
+
 ---
 
 ## 10. Le son
@@ -973,19 +1382,196 @@ Pack `audio`.
 **Où vivent les fichiers.** Dans une bibliothèque de sons sur la machine. Le champ « Fichier » d'un
 bloc audio ouvre un navigateur qui la parcourt, avec un bouton pour importer un son depuis ton
 ordinateur. Le dossier `projection` qu'on y voit parfois contient les
-[images et vidéos projetées](#12-lécran-de-projection) : ne le renomme pas. Un son importé est rangé à plat, et jamais écrasé : un fichier de même nom mais de
-contenu différent arrive sous un autre nom.
+[images et vidéos projetées](#12-lécran-de-projection) : il ne se renomme pas. Un son importé n'en écrase jamais
+un autre : un fichier de même nom arrive sous un nom suivi d'un numéro.
 
-**La sortie matérielle** se choisit dans *Déclarer → Sortie audio* : c'est un réglage global de la
-machine, pas du projet.
+**Les formats.** WAV, FLAC, AIFF, MP3 et OGG. Un **M4A** (le format des achats iTunes et des mémos vocaux d'un
+iPhone) ne se lit pas : padloom2 le refuse à l'import. Convertis-le en WAV, FLAC ou MP3 avec un logiciel de son,
+puis importe le résultat. Changer la fin de son nom ne suffit pas, le contenu est vérifié. Un M4A déjà dans la
+bibliothèque y reste, avec la mention « ne se lit pas », et
+[Vérifier avant le spectacle](#vérifier-avant-le-spectacle) signale les blocs qui le jouent.
+
+**Renommer, déplacer, supprimer.** Dans ce navigateur, passe la souris sur une ligne : ✏️ la renomme, 🗑 la
+supprime, et la glisser sur un dossier l'y range.
+
+- **Les blocs suivent.** Renomme ou déplace un son, ou tout un dossier : le nouveau nom est repris partout, dans
+  les pads et les séquences de tous tes projets, les modèles de vue et les versions gardées. padloom2 te dit
+  combien de blocs ont changé et où, puis recharge la page.
+- **Un script, non.** S'il écrit l'ancien nom, padloom2 te dit où : change-le à la main.
+- **Avant de supprimer**, tu vois combien de blocs jouent ce son et lesquels. Supprimé, ils ne joueront plus rien.
+- **Ferme les autres onglets** où tu modifies des blocs ou une séquence : ils gardent l'ancien nom à l'écran, et le
+  remettraient à la prochaine modification. Une séquence en train de jouer garde aussi l'ancien nom jusqu'à ce que
+  tu la relances.
+- Un fichier renommé **hors de padloom2**, dans le Finder ou l'Explorateur, n'est pas suivi.
+
+**La sortie matérielle** se choisit dans *Déclarer → Sortie audio* : c'est un réglage de l'ordinateur, pas du
+projet, et il est gardé quand padloom2 redémarre. Si l'appareil choisi n'est pas branché au démarrage, le son sort
+par la sortie par défaut de l'ordinateur ; la page et [Vérifier avant le
+spectacle](#vérifier-avant-le-spectacle) le disent. Ton choix n'est pas oublié : branche l'appareil, puis relance
+padloom2.
+
+### Mettre les sons au même niveau
+
+Une musique et un bruitage venus de sources différentes n'ont pas le même volume : l'un couvre l'autre, et tu
+passes le spectacle la main sur le fader. *Déclarer → Sortie audio*, partie **Niveau des sons**, donne la liste
+des sons du projet avec leur niveau et propose une correction pour chacun.
+
+Le niveau affiché est celui que l'**oreille** perçoit, en **LUFS**, l'unité de la radio et de la télévision : plus
+le nombre est proche de zéro, plus le son est fort. Les silences ne comptent pas. La correction amène chaque son à
+−18 LUFS, le niveau commun.
+
+| Bouton | Ce qu'il fait |
+|---|---|
+| **Accepter** | garde la correction de ce son |
+| **Tout accepter** | garde toutes celles qui sont proposées |
+| **Retirer**, **Tout retirer** | rend leur niveau d'origine aux sons corrigés |
+
+- **Rien ne change sans ton accord.** Un son sans correction acceptée sort tel quel, et le fichier n'est jamais
+  modifié.
+- **Une correction compte à partir de la lecture suivante**, pour tous les blocs de lecture, les séquences et les
+  scripts. Un son en cours garde son niveau. Le premier départ après un changement relit le fichier : pour un long
+  morceau, prépare-le avec *Précharger audio*.
+- **Le volume réglé dans un bloc s'applique par-dessus.** Si tu avais déjà baissé une musique trop forte à la main,
+  remets son bloc à 100 % après avoir accepté.
+- **Un son n'est jamais monté au point de saturer.** Un claquement sec, très bref, atteint vite son maximum tout en
+  restant faible à l'oreille : la page dit alors de combien il reste sous les autres. Pour les rapprocher, baisse le
+  volume des autres.
+- **Le fichier est mesuré en entier.** Un morceau calme qui finit très fort a une seule correction ; *Lecture d'un
+  extrait* la reprend telle quelle.
+
+La mesure se fait en arrière-plan, sans gêner ce qui joue : la page se complète toute seule. Compte une vingtaine de
+secondes pour une heure de son. Elle est refaite quand padloom2 redémarre ; les corrections, elles, restent.
+
+**La correction appartient au son, pas à son nom.** Elle suit un fichier renommé ou déplacé. Un fichier retouché dans un logiciel de son est un autre
+son : il est mesuré à nouveau. Elle vaut dans **tous les projets** de l'ordinateur qui jouent ce son, et la retirer
+la retire partout.
+
+**Elle part avec l'export du projet où tu l'as acceptée.** Quand la page dit « accepté dans un autre projet »,
+clique sur **Garder ici aussi** pour qu'elle parte également avec celui-ci. Sans cela, elle disparaît si tu supprimes
+l'autre projet.
+
+La page liste les sons choisis dans les blocs et ceux qu'un script nomme en entier. Un nom de fichier que ton script
+fabrique au moment de jouer n'y figure pas. Accepter et retirer sont refusés quand le
+[spectacle est verrouillé](#verrouiller-le-spectacle).
+
+### Lancer et enchaîner les sons
 
 **Un groupe de lecture est un nom que tu choisis**, pas une sortie physique. Deux sons lancés sur
 le même groupe se disputent la place — c'est ce qu'on veut pour une bande-son, où le morceau
 suivant remplace le précédent. Sur deux groupes différents, ils se superposent. Le mode
 **exclusif** remplace, le mode **superposé** ajoute.
 
+Quand plusieurs sons sont superposés sur un groupe, **Arrêt audio**, *Panic* et tout son lancé en mode
+exclusif les arrêtent tous. Le **volume** les règle tous ensemble et garde leur équilibre : un son deux fois moins
+fort que le dernier lancé le reste, et un fader descendu à zéro puis remonté les ramène tous. La vitesse les change tous aussi. La pause et les
+filtres n'agissent que sur le dernier lancé ; quand il se termine, ils agissent sur le précédent. Pour régler
+chaque son à part, donne-lui son groupe.
+
 Ce nom sert ensuite partout : le bloc Arrêt, le bloc Volume, le vumètre, le spectre et le lecteur
 audio désignent tous le groupe par son nom.
+
+#### Choisir un son en jouant
+
+Le widget **Liste de sons** montre les sons d'un dossier de la bibliothèque. Tu touches un titre, il est choisi.
+
+1. Pose une *Liste de sons* dans ta vue et écris son **Dossier de départ**, par exemple `musiques/samedi`. Vide, elle
+   montre toute la bibliothèque.
+2. Dans ses blocs, branche **Lecture du son choisi** sur le Déclencheur.
+3. Dans le Player, touche un titre : il part, et remplace celui qui jouait sur le groupe.
+
+- **Se déplacer.** Touche un dossier pour y entrer, **‹** pour remonter. **↻** relit le dossier, après l'ajout d'un son.
+- **Préparer une playlist.** Range les sons dans un dossier à eux. Ils sont classés par nom de fichier : commence les noms
+  par `01`, `02`, `03` pour fixer l'ordre. La liste ne passe pas seule au titre suivant.
+- **Le titre affiché** est le nom du fichier, sans sa fin (`.mp3`, `.flac`…).
+- **Choisir sans jouer.** Branche un *Script Python* à la place : il reçoit le fichier dans `ctx["file"]`. La vue d'exemple
+  *DJ* le fait : le morceau touché attend le bouton *LECTURE*.
+- **L'export du projet** emporte les fichiers que tes blocs nomment, pas le contenu du dossier : copie-le à part sur un
+  autre ordinateur.
+
+#### Changer la vitesse d'un son
+
+Pose un *Slider* et branche **Vitesse au fader (audio)** sur son Déclencheur. Fader au milieu, le son va à sa vitesse ; plus
+haut, il accélère et devient plus aigu ; plus bas, il ralentit et devient plus grave, comme un disque.
+
+- **La course.** 8 % de chaque côté par défaut, de quoi rapprocher deux morceaux au **tempo** voisin (le tempo : le nombre
+  de battements par minute). Une course plus grande va plus loin, avec un réglage moins fin.
+- **Au lancement d'un son**, la vitesse redevient normale, où que soit le fader.
+- **Les secondes sont celles du morceau.** *Sauter à*, les boucles et les extraits tombent au même endroit quelle que soit la
+  vitesse. Le temps restant du lecteur, lui, est le temps à attendre.
+- **Mettre deux morceaux ensemble** : la vue d'exemple *DJ* le fait, avec un tempo tapé au doigt et un bouton *Caler*
+  ([la fiche](packs/exemples.md)).
+
+#### Fondus
+
+**Commencer un son en douceur, passer d'un son à l'autre.** Deux blocs, avec les mêmes réglages :
+
+- **Lecture en fondu** fait monter un son du silence jusqu'à son volume. Si un autre son jouait sur
+  le même groupe, il est coupé net.
+- **Fondu enchaîné (audio)** fait descendre le son en cours sur le groupe pendant que le nouveau
+  monte. À la fin du fondu, l'ancien s'arrête tout seul. Si rien ne jouait, le nouveau monte seul.
+
+Le **volume** réglé dans le bloc est celui atteint à la fin du fondu. Un fondu de 0 seconde donne un
+départ net.
+
+Ce qui se passe si tu interviens **pendant** le fondu :
+
+| Tu fais… | Il se passe |
+|---|---|
+| **Arrêt audio**, ou *Panic* | les deux sons s'arrêtent |
+| **Arrêt audio** avec un fondu | les deux descendent sur cette durée, puis s'arrêtent |
+| **Volume (audio)** | le nouveau son arrive au volume que tu viens de donner. Baisser baisse aussi l'ancien ; monter ne le ramène pas |
+| **Lecture / Pause** (mettre en pause) | les deux se figent, et le fondu se termine à la reprise |
+| un autre **Fondu enchaîné**, ou le même une seconde fois | le dernier demandé monte, tous les autres descendent |
+| **Lecture audio** en mode exclusif, ou **Lecture en fondu**, sur le même groupe | tout est coupé net, seul le nouveau joue |
+
+Pendant un fondu enchaîné, le vumètre, le spectre et le lecteur audio montrent le nouveau son. La
+sortie `on_end` de l'ancien ne part pas : il a été remplacé, il n'est pas allé au bout. Ses actions
+encore en attente (un effet lumière prévu trente secondes plus tard, par exemple) sont annulées. Si le
+fichier du nouveau son est introuvable, l'ancien continue comme si de rien n'était.
+
+**Ne jouer qu'une partie d'un son, ou la répéter.** *Lecture d'un extrait* joue le passage situé entre
+**Début** et **Fin**, autant de fois que demandé :
+
+| Tu veux… | Début | Fin | Nombre de lectures |
+|---|---|---|---|
+| le refrain seul, de 1 min 02 à 1 min 30 | 62 | 90 | 1 |
+| une cloche qui sonne trois fois | 0 | vide | 3 |
+| une ambiance qui tourne jusqu'à ce que tu l'arrêtes | 0 | vide | 0 |
+
+- **Les deux temps se comptent en secondes depuis le début du fichier**, avec des décimales si besoin.
+  Une fin vide, ou plus loin que la fin du fichier, veut dire la fin du fichier.
+- **D'une lecture à la suivante**, le son se raccorde en cinq millisecondes : ni claquement, ni
+  silence. Le passage reprend exactement à son début : pour qu'une musique reste en mesure, donne-lui
+  une durée qui tombe juste. Pour une cloche, le silence entre deux coups est celui de la fin du fichier.
+- **Fondu** fait monter le son depuis le silence au début de la première lecture. Les suivantes s'enchaînent
+  au volume. Pour une ambiance qui tourne, mets 0 lecture et trois secondes de fondu.
+- **`on_end` part une seule fois**, après la dernière lecture. Sans fin, il ne part jamais : branche la
+  suite derrière l'*Arrêt audio*.
+- **Un réglage impossible sort par `error`** et laisse jouer le son en cours : un début après la fin du
+  fichier, une fin avant le début, un passage de moins de 0,05 seconde, un nombre de lectures négatif ou
+  à virgule.
+
+Les autres blocs du groupe agissent sur l'extrait comme sur un son entier, avec ces précisions :
+
+| Bloc | Sur un extrait |
+|---|---|
+| **Arrêt audio** sans fondu, ou *Panic* | le son se tait en cinq millisecondes, sans claquer |
+| **Arrêt audio** avec un fondu, **Fondu enchaîné** | l'extrait continue de tourner pendant qu'il descend |
+| **Lecture / Pause** | la place et le nombre de lectures restantes sont gardés |
+| **Sauter à** | la position est celle du fichier. Avant le passage, il reprend à son début ; après, la lecture en cours est finie et la suivante commence |
+| **Boucle : marquer début** et **fin** | la petite boucle tourne dans le passage sans compter de lecture. **Désactiver** reprend le passage là où il en est. Pour une boucle prévue d'avance, règle plutôt le début et la fin de l'extrait |
+
+Le **lecteur audio** montre la forme d'onde du fichier entier, avec ce qui n'est pas joué en plus pâle.
+Le temps restant est celui de la lecture en cours, pas de toutes celles qui suivent.
+
+**Faire suivre un son par un autre** : branche un bloc de lecture sur la sortie `on_end` du premier
+pour qu'il parte à la fin, ou *Fondu enchaîné* derrière un *Delay* branché sur `on_start` pour
+qu'il parte à un moment précis. Les deux sons peuvent garder le même groupe.
+
+**Arrêter un son au bout d'un moment** : branche un *Delay* sur sa sortie `on_start`, puis *Arrêt audio*.
+Ce qui est branché derrière l'arrêt s'exécute, une fois le fondu terminé s'il y en a un. Les autres
+actions en attente, branchées elles aussi sur ce `on_start`, continuent : pour les annuler, arrête le son
+depuis un autre pad.
 
 **Le pad d'une banque de chansons** — le bloc *Lecture (banque de chansons)* — devient rouge
 pendant la lecture, orange en pause, et reprend sa couleur à la fin. Appuyer à nouveau dessus
@@ -1070,7 +1656,34 @@ modifier, va dans *Déclarer → Modèles de projecteur*.
 Un modèle, livré ou à toi, est **copié** dans le projecteur : le modifier, ou installer une nouvelle
 version de padloom2, ne change pas les projecteurs déjà créés.
 
-**Imprimer la feuille d'accroche.** Le bouton **Imprimer**, en haut de la page *Projecteurs*, sort la
+#### Deux projecteurs sur les mêmes canaux
+
+En haut de la page *Projecteurs*, un encadré **Adresses à corriger** nomme les projecteurs mal adressés et
+les canaux en cause. Il apparaît dans deux cas :
+
+| | Exemple | Ce qui se passe |
+|---|---|---|
+| **Des canaux partagés** | un PAR sur les canaux 20 à 22, une face sur le 22 | monter la face allume aussi le bleu du PAR |
+| **Au-delà de 512** | une lyre de cinq canaux à l'adresse 510 | un périphérique DMX s'arrête au canal 512 : les deux derniers canaux de la lyre ne reçoivent rien |
+
+Ouvre le projecteur (sa catégorie porte la mention *à corriger*), change son canal de base, puis règle la même
+adresse sur l'appareil. L'alerte disparaît dès que tu enregistres.
+
+**Deux projecteurs peuvent partager une adresse exprès**, pour faire toujours la même chose. S'ils ont le même
+canal de base **et** les mêmes rôles, padloom2 l'indique hors de l'encadré, sans le compter comme une erreur. Lis
+quand même la ligne : un projecteur que tu as oublié d'adresser y apparaît aussi.
+
+À savoir :
+
+- C'est une alerte : rien n'est bloqué, et la lumière sort comme avant.
+- Un projecteur occupe tous les canaux, de son canal de base à son dernier rôle, y compris ceux que tu n'as
+  pas nommés entre les deux.
+- Seuls les projecteurs du projet ouvert, sur un même périphérique, sont comparés. Deux périphériques réglés
+  sur le même univers Art-Net ne le sont pas.
+
+#### Imprimer la feuille d'accroche
+
+Le bouton **Imprimer**, en haut de la page *Projecteurs*, sort la
 liste à emporter en haut de l'échelle, sur papier ou en PDF : une ligne par projecteur, rangée par
 périphérique, puis par adresse.
 
@@ -1082,14 +1695,77 @@ périphérique, puis par adresse.
 | Canaux | les canaux occupés, du canal de base au dernier rôle déclaré |
 | Rôles | ce que fait chaque canal, avec son vrai numéro : `12 red` |
 
-- **Canaux partagés avec…**, encadré sous un nom : deux projecteurs du même périphérique occupent les
-  mêmes canaux. C'est voulu si tu leur as donné la même adresse pour qu'ils fassent toujours la même
-  chose ; sinon, l'un des deux est mal adressé.
+- Les alertes de la page sont reprises sous chaque projecteur concerné, avec les mêmes mots : encadrées si
+  l'adresse est à corriger, sans cadre si l'adresse est partagée avec un projecteur identique.
 - Un appareil qui a plus de canaux que de rôles déclarés occupe plus de place que la feuille ne le
   dit. Vérifie dans sa notice, ou déclare tous ses canaux.
 - Au-delà de 32 rôles (une guirlande de plus de dix ampoules), seuls les premiers et les derniers
   sont écrits.
 - La feuille sort toujours en entier, même si une recherche est en cours à l'écran.
+
+### Essayer un canal : la table lumière
+
+*Déclarer → Table lumière* donne un fader par canal, sans rien construire. Elle sert à l'installation :
+trouver quel projecteur répond à quelle adresse, essayer un canal, voir ce qui sort vraiment.
+
+1. Choisis le périphérique en haut de la page.
+2. Le **tableau** montre les 512 canaux en direct, de 0 à 255. Un trait gris sous une case : un projecteur
+   est patché là. Touche une case pour aller à son fader.
+3. Tire le rond d'un **fader** : la lumière suit. Seul le rond se saisit, pour qu'on puisse faire défiler la
+   page au doigt sans rien allumer. Un canal patché porte le nom du projecteur et le rôle : `PAR Cour red`.
+4. **Rendre la lumière d'avant** remet les canaux que tu as changés, encadrés en jaune, à leur valeur d'avant.
+
+Dans le champ de recherche, tape un numéro de canal, ou un bout de nom et de rôle (`cour red`). **Entrée** mène au
+fader ; les flèches du clavier le règlent, **Début** le met à 0 et **Fin** à 255.
+
+**Ce que la table laisse derrière elle.** Quitter la page, ou la perdre, ne change pas la lumière : tes valeurs
+restent. En revenant, sur cet écran ou un autre, tu peux encore rendre la lumière d'avant, tant que le serveur
+n'a pas redémarré. La liste des périphériques dit sur lesquels il reste des canaux changés.
+
+**Avec le reste de la régie :**
+
+- **Le dernier geste gagne.** Un pad, un fader ou une mémoire qui règle un canal changé ici le reprend.
+  *Rendre la lumière d'avant* n'y touche alors plus.
+- **Un fondu ou un effet en cours** te laisse le canal que tu prends et continue sur les autres. Le rendre
+  l'amène là où le fondu l'emmenait, ou à sa valeur d'avant l'effet.
+- **Le général** baisse aussi ce qui vient d'ici. Le chiffre en gras est ce qui sort. S'il est jaune, le
+  fader est plus haut, et sa valeur est écrite à côté.
+- **Le mode aveugle** ne retient pas la table : ce que tu bouges sort vraiment, et la page le rappelle.
+- **Les mémoires** ne retiennent rien de ce que tu fais ici : un essai ne se retrouve pas dans la prochaine
+  que tu enregistres. Pour préparer une mémoire, suis plutôt *Le geste d'une console*, ci-dessous.
+- **Le verrou de spectacle** ne bloque pas la table.
+
+Le tableau montre ce que padloom2 envoie, pas ce que les projecteurs reçoivent : un câble débranché ne s'y
+voit pas.
+
+### Retrouver la lumière après un redémarrage
+
+Si padloom2 s'arrête en plein spectacle (l'ordinateur redémarre, le programme se ferme), il repart sans savoir
+quelle lumière était en place. Il n'envoie rien, donc la plupart des boîtiers gardent la dernière. Mais au premier
+pad touché, tout ce que ce pad ne règle pas s'éteint.
+
+1. **Avant de toucher un pad**, ouvre *Déclarer → Table lumière*. Un encadré dit de quand date la lumière d'avant,
+   combien de canaux étaient allumés, et où était le général.
+2. **Remettre cette lumière** la rend d'un coup, sur tous les périphériques, avec son général.
+
+Rien ne part tant que tu n'as pas appuyé. **Écarter** oublie ce qui est proposé, après confirmation. Les deux
+marchent quand le [spectacle est verrouillé](#verrouiller-le-spectacle).
+
+| | |
+|---|---|
+| Tu as déjà touché un pad | la lumière d'avant est toujours proposée. La remettre éteint ce que tu as allumé depuis sur ses périphériques, et arrête les fondus et les effets qui y tournent |
+| L'arrêt a eu lieu pendant un fondu | la lumière revient là où le fondu allait |
+| Un effet tournait | il ne repart pas : ses canaux reviennent à leur valeur d'avant l'effet. Relance-le par son pad |
+| padloom2 s'est arrêté plusieurs fois | la lumière la plus récente est en tête, les plus anciennes sont repliées dessous. Il en garde cinq |
+| Un arrêt normal, en fin de soirée | la dernière lumière est proposée le lendemain : regarde la date. Un noir avant d'éteindre, et cet arrêt-là ne propose rien |
+| Un périphérique a été supprimé depuis | il est ignoré, les autres reviennent |
+| Un boîtier USB est débranché | les autres reviennent, la page dit lequel manque, et la lumière reste proposée pour recommencer |
+
+La lumière est notée chaque seconde : un geste fait juste avant l'arrêt peut manquer. La date, elle, est juste à une
+minute près.
+
+Seule la lumière revient. Les faders de submaster repartent de zéro : le premier que tu bouges reprend les canaux de
+sa mémoire. La conduite, le son et l'écran du public sont à remettre toi-même.
 
 ### Le geste d'une console
 
@@ -1108,8 +1784,122 @@ périphérique, puis par adresse.
 5. **Changer de mode** — un pad **Changer de vue** bascule le contrôleur physique d'une vue à
    l'autre. Les mêmes boutons changent de sens sans qu'on reconfigure quoi que ce soit.
 
-Le contenu d'une mémoire reste modifiable après coup depuis *Déclarer → Mémoires* : pas besoin de
-tout réenregistrer pour corriger un canal.
+La vue d'exemple *Pupitre lumière* réunit ces gestes et ceux des sections suivantes : choisir, régler, préparer en aveugle,
+repérer, corriger, enregistrer et rappeler douze mémoires ([la fiche](packs/exemples.md)).
+
+### Régler une mémoire à l'écran
+
+*Déclarer → Mémoires* montre toutes les mémoires du projet. Sous chaque nom, une pastille par projecteur donne sa
+couleur et son intensité : on reconnaît une mémoire sans la rappeler.
+
+1. Clique sur une mémoire, ou sur **Nouvelle mémoire**.
+2. Règle l'**intensité** de chaque projecteur avec son curseur, et sa **couleur** avec le petit rectangle, à droite.
+3. Clique sur **Enregistrer**. Tant que tu ne l'as pas fait, rien ne change pour les pads. **Annuler les
+   changements** revient à la mémoire telle qu'elle était.
+
+**Éteint, ou ne change pas ?** Ce sont deux choses différentes :
+
+| Le projecteur est | Quand tu rappelles la mémoire |
+|---|---|
+| dans **Réglés par cette mémoire**, à *Éteint* | il s'éteint |
+| dans **Ne changent pas quand on la rappelle** | il garde la lumière qu'il avait |
+
+La croix au bout de la ligne fait passer un projecteur de la première liste à la seconde. Un clic sur son nom l'y
+ramène, éteint. Pour une mémoire qui décide de toute la lumière, clique sur **Tout ajouter, éteint**, puis monte
+ce que tu veux voir.
+
+**Voir le résultat.** Coche **Voir sur les projecteurs pendant que je règle** : les projecteurs suivent tes gestes.
+La lumière d'avant revient quand tu décoches, quand tu quittes la page, ou si elle se ferme. Un projecteur repris
+entre-temps par un pad ou un fader reste à ce pad. Le mode aveugle n'y change rien : l'essai sort vraiment.
+
+**Prendre la lumière en place** remplit la mémoire avec ce qui est allumé à cet instant, projecteurs éteints
+compris. Général baissé, elle retient tes valeurs, pas la lumière assombrie.
+
+À savoir :
+
+- **Autres réglages**, sous un projecteur, donne ce que l'intensité et la couleur ne règlent pas : le blanc, l'UV, le
+  stroboscope, l'orientation d'une lyre… Une case décochée veut dire « ne change pas ».
+- **Choisir une couleur éteint le blanc et l'ambre** d'un projecteur qui en a : ils la délaveraient. Remonte-les
+  ensuite dans **Autres réglages**.
+- **Une guirlande** se règle d'un bloc : l'intensité garde la couleur de chaque ampoule, choisir une couleur la donne à
+  toutes.
+- **Dupliquer** part d'une mémoire proche. La copie n'est rappelée par aucun pad tant que tu ne l'as pas choisie dans
+  un bloc.
+- **Une mémoire corrigée ailleurs** pendant que tu la règles, par un pad ou dans le simulateur, garde les deux
+  changements. Sur un même canal, c'est le tien qui reste.
+- **Canaux sans projecteur** apparaît quand la mémoire règle des canaux qui ne sont plus à aucun projecteur, parce
+  qu'il a été supprimé ou qu'il a changé d'adresse. Ils sont gardés tant que tu ne les retires pas.
+- **Spectacle verrouillé**, tu peux regarder et essayer, pas enregistrer.
+
+### Rappeler une mémoire avec deux temps
+
+La face monte en 2 secondes pendant que le contre s'éteint en 6 : un seul fondu ne sait pas le faire. Pose un bloc
+**Rappeler une mémoire (montée et descente)**, choisis la mémoire, règle **Montée** sur 2 et **Descente** sur 6.
+
+| Tu veux | Bloc |
+|---|---|
+| tout change dans le même temps, ou d'un coup | **Rappeler une mémoire** |
+| ce qui s'allume et ce qui s'éteint n'ont pas le même temps | **Rappeler une mémoire (montée et descente)** |
+
+La mémoire est la même pour les deux blocs, et ils font la même chose en mode aveugle : elle est préparée, la
+lumière ne bouge pas, et les deux temps ne servent pas. C'est le fondu de *Aveugle : appliquer et sortir* qui compte.
+
+À savoir :
+
+- **Monter ou descendre se décide à l'appui**, canal par canal : la valeur de la mémoire est comparée à celle
+  demandée juste avant. Général baissé, c'est toujours la valeur demandée qui compte, pas la lumière assombrie.
+- **Un temps à 0** : ce côté change d'un coup, l'autre fond.
+- **Le bloc dure le plus long des deux temps**, même si rien ne descend ou ne monte ce jour-là. Ce qui est branché
+  sur `success` part donc toujours au même moment.
+- **Un canal repris en route** par un pad, un fader ou une autre mémoire s'arrête là, les autres vont au bout. Si tout
+  est repris, ou après un *Panic*, ce qui est branché sur `success` ne part pas. Bouger le général n'arrête rien.
+- **Si un fondu est déjà en cours**, le canal part de là où il est : pris à mi-chemin d'une montée, il peut avoir à
+  redescendre.
+- **Si un effet tourne sur le canal**, l'effet le lâche et le canal part de sa valeur à cet instant. D'une fois sur
+  l'autre, il peut donc monter ou descendre. Pour un temps sûr, donne la même valeur aux deux.
+- **Un canal changé à la table lumière** part de la valeur de la table, et la table ne le tient plus.
+- **Une couleur ou un mouvement se partage aussi** : passer du rouge au bleu fait monter le bleu sur un temps et
+  descendre le rouge sur l'autre, et une lyre peut finir son `pan` avant son `tilt`. Pour une couleur ou une position
+  qui arrive d'un bloc, prends *Rappeler une mémoire*.
+
+### Corriger une mémoire
+
+Une mémoire est presque bonne, un seul projecteur est à reprendre :
+
+1. Rappelle la mémoire.
+2. Retouche le projecteur, avec un fader **Régler des projecteurs** ou **Régler le Nième rôle de la
+   sélection**. Ce sont les seuls blocs qui comptent comme une retouche.
+3. Appuie sur un pad **Corriger une mémoire**, réglé sur cette mémoire.
+
+Deux blocs écrivent dans une mémoire qui existe déjà. Prends le bon :
+
+| Tu veux | Bloc | Ce que tu n'as pas touché |
+|---|---|---|
+| reprendre un projecteur, garder le reste | **Corriger une mémoire** | reste dans la mémoire |
+| refaire la mémoire en entier | **Enregistrer dans une mémoire** | disparaît de la mémoire |
+
+> ⚠️ Si tu rappelles une mémoire, retouches un projecteur, puis utilises *Enregistrer dans une mémoire*, il ne
+> reste que ce projecteur dedans.
+
+À savoir :
+
+- **Pour abandonner une retouche, rappelle la mémoire.** Une retouche ne compte que si sa valeur est encore en
+  place : reprise depuis par une mémoire, un autre fader ou *Panic*, elle n'entre pas dans la correction.
+- **Un projecteur que la mémoire n'avait pas y est ajouté** s'il est retouché. Si tu en as réglé d'autres avant
+  de commencer, passe d'abord par un pad **Oublier les canaux touchés**.
+- **Une retouche sert une fois.** Corriger oublie les canaux touchés, comme un enregistrement. La lumière, elle,
+  ne bouge pas.
+- **Rien n'a été retouché, ou la mémoire a été supprimée** : rien ne change, et le bloc sort par `error`. Le
+  Player ne l'affiche pas : branche un bloc Couleur du widget sur `success` et un autre sur `error` pour le voir.
+- **Pendant un fondu** : une retouche en fondu est retenue à sa valeur d'arrivée. Les canaux qui bougent parce que
+  la mémoire arrive ne comptent pas.
+- **Général baissé** : la mémoire retient ta valeur, pas la valeur assombrie. Pareil pour une mémoire jouée par un
+  submaster : retouche-la submaster à fond, sinon ta valeur sera baissée à son tour.
+- **En mode aveugle** : la mémoire change tout de suite, la lumière non. *Aveugle : annuler et sortir* ne défait
+  pas la correction.
+- **La table lumière** ne corrige rien : ses essais n'entrent dans aucune mémoire.
+- **Une correction ne s'annule pas.** Les valeurs d'avant se remettent dans *Déclarer → Mémoires*
+  ([régler une mémoire à l'écran](#régler-une-mémoire-à-lécran)).
 
 ### Les faders qui suivent la sélection
 
@@ -1125,7 +1915,8 @@ Un pad **Entrer en mode aveugle**, et tant qu'il est actif, les faders et les ra
 ne changent plus la lumière : ils ne touchent qu'un état de travail. Tu prépares un état et tu
 **l'enregistres** sans que ça se voie en salle.
 
-**Aveugle : appliquer et sortir** envoie ce que tu as préparé, avec un fondu si tu veux ;
+**Aveugle : appliquer et sortir** envoie ce que tu as préparé, avec un fondu si tu veux, le même pour
+tous tes périphériques DMX ;
 **Aveugle : annuler et sortir** l'oublie. Pour savoir où tu en es, mets un bloc Couleur du widget
 sur la sortie `blind` du premier et un autre sur `live` des deux autres. Le mode se perd au
 redémarrage du serveur.
@@ -1150,6 +1941,12 @@ zéro.
 
 Le **Panic** remet tous les niveaux à zéro.
 
+**Un fader de submaster ou de général montre son vrai niveau** dès que la vue s'ouvre, et se déplace si un
+pad à valeur fixe ou un Panic change ce niveau. Conditions : le bloc est relié directement au Déclencheur,
+ou à la sortie `passed` d'une [Reprise douce](#éviter-quun-fader-fasse-sauter-la-lumière), et le fader ne règle qu'un seul niveau. Sinon, il s'affiche à mi-course jusqu'au premier mouvement. Deux
+faders du même niveau, sur deux écrans, ne se suivent pas pendant le geste : le second se recale quand on
+rouvre sa vue.
+
 ### Les effets
 
 Un effet anime des canaux en continu : une respiration, un chenillard, un scintillement. Il porte
@@ -1158,6 +1955,9 @@ un **nom**, et c'est par ce nom qu'on l'arrête — relancer le même nom rempla
 Posé sur un pad, il tourne jusqu'à un bloc **Arrêter l'effet** ou un Panic. Posé dans une
 séquence, il dure le temps de son bloc. Un autre envoi sur un de ses canaux — un fondu, une
 mémoire — lui prend la main sur ce canal.
+
+Un boîtier DMX USB débranché n'arrête pas l'effet : il continue sur les autres périphériques, et revient sur le
+boîtier dans la seconde qui suit son rebranchement.
 
 ### Le simulateur lumière
 
@@ -1427,7 +2227,7 @@ ses niveaux sont ceux réglés ici : rien à recopier, aucun bouton.
 | Tu fais | Ce qui se passe |
 |---|---|
 | tu changes un niveau, la couleur d'un PAR LED ou une ampoule de guirlande dans le simulateur | la mémoire change, en deux secondes |
-| tu enregistres dans la mémoire à la console (*Enregistrer dans une mémoire*) | le simulateur la montre, en deux secondes |
+| tu changes la mémoire à la console (*Enregistrer dans une mémoire*, *Corriger une mémoire*) | le simulateur la montre, en deux secondes |
 | tu renommes la mémoire, ici ou dans padloom2 | l'autre suit |
 | **+ Nouvelle**, ou **Dupliquer** | une mémoire de plus dans le projet (vide, ou à l'image de celle dupliquée) |
 | **☆ Garder** une variante | la variante **prend la place** de l'ancienne gardée, avec ses niveaux à elle : les pads qui rappelaient la mémoire jouent maintenant cette variante |
@@ -1973,9 +2773,14 @@ séquence**.
   bordure est en pointillés.
 - **Les fondus** : pour les blocs DMX, le rappel de mémoire et le volume, le fondu dure **par
   défaut toute la durée du bloc** — un bloc de 4 s donne un fondu de 4 s. « Durée personnalisée »
-  permet autre chose.
+  permet autre chose. **Rappeler une mémoire (montée et descente)** garde ses deux temps, et c'est la durée du
+  bloc qui se règle sur le plus long. En la raccourcissant à la main, une pause après la fin du bloc laisserait
+  la lumière à mi-chemin.
 - **Lecture audio** : choisir un fichier règle la durée du bloc sur celle du son, et affiche sa
   forme d'onde.
+- **Lecture en fondu**, **Fondu enchaîné** et **Lecture d'un extrait** : ils marchent, mais mettre la
+  séquence en pause les arrête au lieu de les figer. À la reprise, ou si tu sautes au milieu du bloc, le
+  son repart de sa position de départ. Pour un son qui doit tenir une pause, prends *Lecture audio*.
 
 ### Jouer
 
@@ -2156,23 +2961,30 @@ avec des exemples, est dans [pl.md](pl.md).
 | un bouton physique ne répond pas | la liaison est propre à la vue : vérifie que c'est bien **cette** vue qui est ouverte dans le Player |
 | une touche du clavier ne lance rien | la fenêtre du Player est-elle active ? Clique dedans. La touche doit être dans un widget Clavier de **cette** vue |
 | un pad ne répond qu'une fois sur deux | y a-t-il un bloc **Ignorer un double appui** dans son flow ? Sa durée est peut-être trop longue |
+| un pad affiche « Relâché trop tôt », « Annulé » ou « Un seul doigt » | c'est un [Pad (appui long)](#protéger-un-pad-dun-appui-involontaire) : garde un seul doigt dessus, sans bouger, jusqu'à la fin du décompte |
+| un fader physique ne commande plus rien | y a-t-il un trait jaune sur le fader à l'écran ? Un bloc [Reprise douce](#éviter-quun-fader-fasse-sauter-la-lumière) attend qu'il rejoigne la valeur en place : va dans le sens indiqué |
 | un pad ne change rien sur le vidéoprojecteur | le fichier existe-t-il encore dans *Déclarer → Projection* ? La page ouverte est-elle bien `/p/projection/ecran`, sur le bon serveur ? Le widget [Écran du public](#savoir-ce-que-fait-lécran) dit s'il est illisible |
 | *Surtitre suivant* ne montre rien | regarde le widget **Surtitres** : la liste est peut-être à sa fin (la place de la veille), ou le surtitre est un tiret seul, donc vide |
 | l'image projetée est de travers | [redresse-la](#redresser-limage) : touche **C** tenue deux secondes dans la page de l'écran |
 | la caméra n'arrive pas sur le vidéoprojecteur | le widget [Écran du public](#savoir-ce-que-fait-lécran) dit pourquoi. Le plus souvent : page ouverte ni en `localhost` ni en HTTPS, ou caméra [pas préparée](#projeter-la-caméra) |
 | une vidéo projetée n'a pas de son | clique une fois dans la page de l'écran. Le son sort de l'ordinateur qui projette, pas de la régie |
-| rien ne sort côté lumière ou son | le périphérique est-il le bon dans le bloc ? Le général (grand master) n'est-il pas à zéro ? |
+| un spectacle qui marchait hier a des trous aujourd'hui | la page [Vérifier avant le spectacle](#vérifier-avant-le-spectacle) liste les fichiers, les objets et les appareils qui manquent |
+| rien ne sort côté lumière ou son | le périphérique est-il le bon dans le bloc ? Le général (grand master) n'est-il pas à zéro ? La [table lumière](#essayer-un-canal--la-table-lumière) montre ce qui est envoyé, canal par canal |
+| padloom2 a redémarré, et la lumière s'éteint au premier pad | [remets la lumière d'avant](#retrouver-la-lumière-après-un-redémarrage), dans *Déclarer → Table lumière* |
 | un pad s'allume tout seul, ou au mauvais endroit | deux onglets Player ouverts sur la même vue — n'en garde qu'un |
 | une couleur n'apparaît pas sur le contrôleur | elle est probablement trop sombre : sous un quart de luminosité, la LED s'éteint |
 | un changement visuel n'apparaît pas après une mise à jour | le Player affiche une version compilée : il faut reconstruire le frontend et relancer le service |
 | une brique décrite ici n'existe pas chez toi | son pack n'est pas installé, ou il est masqué pour ce projet (page *Projets* → **Packs**) |
+| un widget **Signal** affiche « Aucun téléphone » | l'écran du téléphone s'est peut-être éteint : [coupe sa mise en veille](#prévenir-les-coulisses-sans-parler). Le poste choisi sur le téléphone porte-t-il le même nom, dans le même projet ? |
+| « Spectacle verrouillé » s'affiche en rouge | quelqu'un a mis le [verrou](#verrouiller-le-spectacle) : *Déclarer → Verrou de spectacle*, bouton gardé appuyé deux secondes |
 | une vue ou un projet a disparu, ou a été abîmé | les [versions](#les-versions) de la vue, puis les [sauvegardes automatiques](#revenir-à-une-sauvegarde) |
 | une séquence ne repart pas au même état | elle part de l'état courant : mets un bloc de remise à zéro à 0 s |
 
 Ce qui **ne survit pas** au redémarrage du serveur : les compteurs de GO, les états
-allumé/éteint, le mode aveugle, les niveaux de submaster, les effets en cours, l'image, la vidéo ou la caméra projetée. Ce
+allumé/éteint, le mode aveugle, les niveaux de submaster, les effets en cours, la lumière d'avant de la table lumière, l'image, la vidéo ou la caméra projetée, les signaux et les messages des coulisses. Ce
 qui survit :
-tout ce qui est enregistré — les vues, les blocs, les mémoires, les projecteurs.
+tout ce qui est enregistré — les vues, les blocs, les mémoires, les projecteurs. La lumière en place, elle, est
+notée, et [se remet d'un bouton](#retrouver-la-lumière-après-un-redémarrage).
 
 ---
 

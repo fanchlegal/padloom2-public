@@ -7,11 +7,19 @@ BLOCK = {
     "fields": [
         {
             "key": "fixture_ids",
-            "label": "Fixtures",
+            "label": "Projecteurs",
             "type": "ref", "entity": "fixture", "multi": True,
             "default": [],
+            "hint": "Vide, avec le mode « Remplace » : plus aucun projecteur sélectionné.",
         },
-        {"key": "mode", "label": "Mode", "type": "select", "options": ["replace", "add", "toggle"], "default": "replace"},
+        {
+            "key": "mode",
+            "label": "Mode",
+            "type": "select",
+            "options": ["replace", "add", "toggle"],
+            "option_labels": {"replace": "Remplace", "add": "Ajoute", "toggle": "Bascule"},
+            "default": "replace",
+        },
     ],
     "outputs": ["default"],
 }

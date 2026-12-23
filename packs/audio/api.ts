@@ -2,7 +2,50 @@
 
 import { request } from '$lib/api';
 
+/** Un son du projet : son niveau perçu, la correction proposée (0 = rien) et celle acceptée. */
+export interface SoundLevel {
+	file: string;
+	state: 'measured' | 'pending' | 'silent' | 'missing' | 'unreadable' | 'unused';
+	/** L'empreinte du contenu : c'est elle que désigne une correction, pas le nom du fichier. */
+	sound: string | null;
+	lufs: number | null;
+	proposal: number;
+	gain: number | null;
+	/** La correction fait partie de ce projet-ci. */
+	here: boolean;
+}
+
+export interface SoundLevels {
+	target: number;
+	sounds: SoundLevel[];
+}
+
+/** Ce qui joue un fichier. `scripts` : où un script écrit son nom, à changer à la main. */
+export interface FileUsage {
+	blocks: number;
+	places: string[];
+	scripts: string[];
+}
+
+/** `device` nul : la sortie par défaut. `missing` : la sortie choisie, si elle n'est pas là. */
+export interface OutputState {
+	device: number | null;
+	missing: string | null;
+}
+
 export const audioApi = {
+	getSoundLevels: (projectId: number) =>
+		request<SoundLevels>(`/api/audio/levels?project_id=${projectId}`),
+	acceptSoundLevels: (project_id: number, files: string[]) =>
+		request<SoundLevels>('/api/audio/levels/accept', {
+			method: 'POST',
+			body: JSON.stringify({ project_id, files })
+		}),
+	removeSoundLevels: (project_id: number, sounds: string[]) =>
+		request<SoundLevels>('/api/audio/levels/remove', {
+			method: 'POST',
+			body: JSON.stringify({ project_id, sounds })
+		}),
 	listAudioOutputDevices: () =>
 		request<{ index: number; name: string; is_default: boolean }[]>('/api/audio/output-devices'),
 	getAudioWaveform: (file: string, bars = 80) =>
@@ -28,11 +71,10 @@ export const audioApi = {
 	// Projecteurs, mémoires, modèles… passent tous par le CRUD générique d'entités (R3) :
 	// `listEntities` pour lire (le listeur du pack renvoie les champs de `data` à plat),
 	// `createEntity` / `updateEntity` pour écrire (`data` en bloc).
-	getAudioOutputDevice: () =>
-		request<{ device: number | string | null }>('/api/audio/output-device'),
+	getAudioOutputDevice: () => request<OutputState>('/api/audio/output-device'),
 
-	setAudioOutputDevice: (device: number | string | null) =>
-		request<{ device: number | string | null }>('/api/audio/output-device', {
+	setAudioOutputDevice: (device: number | null) =>
+		request<OutputState>('/api/audio/output-device', {
 			method: 'PUT',
 			body: JSON.stringify({ device })
 		}),
@@ -88,8 +130,16 @@ export const audioApi = {
 			const body = await res.json().catch(() => ({}));
 			throw new Error(body.detail ?? `Erreur ${res.status}`);
 		}
-		return res.json() as Promise<{ name: string; path: string; is_dir: boolean }>;
+		return res.json() as Promise<{
+			name: string;
+			path: string;
+			is_dir: boolean;
+			usage: FileUsage;
+		}>;
 	},
+
+	getAudioFileUsage: (path: string) =>
+		request<FileUsage>(`/api/audio/files/usage?path=${encodeURIComponent(path)}`),
 
 	deleteAudioEntry: async (path: string) => {
 		const res = await fetch(`/api/audio/files?path=${encodeURIComponent(path)}`, {

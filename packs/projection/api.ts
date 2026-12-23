@@ -9,6 +9,13 @@ export interface ProjectionFile {
 	size: number;
 }
 
+/** Ce qui projette un fichier. `scripts` : où un script écrit son nom. */
+export interface FileUsage {
+	blocks: number;
+	places: string[];
+	scripts: string[];
+}
+
 export interface Screens {
 	/** Le fichier demandé, `camera`, `noir`, ou `null` si rien ne l'a été depuis le démarrage. */
 	projete: string | null;
@@ -47,6 +54,8 @@ function send(url: string, body: Blob, progress: (share: number) => void): Promi
 export const projectionApi = {
 	listImages: () => request<ProjectionFile[]>('/api/projection/images'),
 	listVideos: () => request<ProjectionFile[]>('/api/projection/videos'),
+	usage: (name: string) =>
+		request<FileUsage>(`/api/projection/usage?name=${encodeURIComponent(name)}`),
 	screens: () => request<Screens>('/api/projection/ecrans'),
 	/** Les surtitres que donnerait ce texte, sans rien enregistrer. */
 	splitSurtitles: (texte: string) =>

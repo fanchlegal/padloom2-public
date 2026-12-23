@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { openLive } from '$lib/live/socket';
 	import { projectStore } from '$lib/project-store.svelte';
 	import type {
 		CanvasMode,
@@ -31,15 +32,11 @@
 
 	$effect(() => {
 		const id = viewId;
-		const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-		const ws = new WebSocket(`${protocol}//${location.host}/ws`);
-		ws.onmessage = (event) => {
-			const message = JSON.parse(event.data);
+		return openLive((message) => {
 			if (message.type === 'view_reload' && message.view_ids?.includes(id)) {
 				changedElsewhere = true;
 			}
-		};
-		return () => ws.close();
+		});
 	});
 
 	async function reloadView() {

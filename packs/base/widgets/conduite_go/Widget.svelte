@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { api } from '$lib/api';
+	import { openLive } from '$lib/live/socket';
 	import type { Widget } from '$lib/types';
 	import type { WidgetProps } from '$lib/widgets/contract';
 	import { press, START, titleOf, toggle, type Passage, type Progress } from '../conduite/state';
@@ -38,8 +39,7 @@
 		}
 	}
 
-	/** Même appel que le clic sur le pad. La liste avance tout de suite, sans attendre la réponse : elle
-	 *  n'arrive qu'à la fin du flow, parfois celle du morceau. */
+	/** Même appel que le clic sur le pad. La liste avance tout de suite, sans attendre la réponse. */
 	function go() {
 		const pad = pads.find((w) => w.local_no === next?.pad);
 		if (!next || !pad || locked) return;
@@ -71,9 +71,6 @@
 
 	$effect(() => {
 		const viewId = widget.view_id;
-		let closed = false;
-		let ws: WebSocket | null = null;
-		let retry: ReturnType<typeof setTimeout>;
 
 		const loadPads = () =>
 			api
@@ -87,33 +84,25 @@
 
 		// Connexion à soi, sans « hello » : le Player garde `widget_triggered` pour le flash des
 		// pads, et une part live de pack qui le prendrait l'en priverait (cf. lib/live/registry).
-		function connect() {
-			const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-			ws = new WebSocket(`${protocol}//${location.host}/ws`);
-			ws.onmessage = (event) => {
-				const message = JSON.parse(event.data);
-				if (message.type === 'view_reload' && message.view_ids?.includes(viewId)) loadPads();
-				if (message.type !== 'widget_triggered') return;
-				const pad = pads.find((w) => w.id === message.widget_id);
-				if (!pad) return;
-				if (sent?.pad === pad.local_no) sent = null;
-				const moved = press(passages, progress, pad.local_no);
-				if (moved !== progress) save(moved);
-			};
-			ws.onclose = () => {
-				if (!closed) retry = setTimeout(connect, 1500);
-			};
-		}
+		// Rouverte après une coupure, elle relit les pads : la vue a pu changer entre-temps.
+		const connect = () =>
+			openLive(
+				(message) => {
+					if (message.type === 'view_reload' && message.view_ids?.includes(viewId)) loadPads();
+					if (message.type !== 'widget_triggered') return;
+					const pad = pads.find((w) => w.id === message.widget_id);
+					if (!pad) return;
+					if (sent?.pad === pad.local_no) sent = null;
+					const moved = press(passages, progress, pad.local_no);
+					if (moved !== progress) save(moved);
+				},
+				(_send, again) => again && loadPads()
+			);
 
-		untrack(() => {
+		return untrack(() => {
 			loadPads();
-			if (interactive) connect();
+			if (interactive) return connect();
 		});
-		return () => {
-			closed = true;
-			clearTimeout(retry);
-			ws?.close();
-		};
 	});
 
 	// Le suivant puis le passage en cours restent visibles dans une longue liste. Seule la liste défile :

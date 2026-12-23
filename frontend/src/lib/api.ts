@@ -155,7 +155,16 @@ export const api = {
 			body: JSON.stringify({ graph_data: graphData })
 		}),
 
+	/** Un geste à l'écran : rend la main dès que le flow est lancé. L'attendre garderait la requête
+	 *  ouverte jusqu'à la fin du son, et un navigateur n'en garde que six. */
 	triggerWidget: (widgetId: number, context: Record<string, unknown>) =>
+		request<void>(`/api/widgets/${widgetId}/trigger`, {
+			method: 'POST',
+			body: JSON.stringify({ context, wait: false })
+		}),
+
+	/** Pour le panneau « Tester » : attend la fin du flow et rend son journal. */
+	testWidget: (widgetId: number, context: Record<string, unknown>) =>
 		request<ExecutionLog>(`/api/widgets/${widgetId}/trigger`, {
 			method: 'POST',
 			body: JSON.stringify({ context })

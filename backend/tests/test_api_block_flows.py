@@ -89,3 +89,51 @@ def test_trigger_broadcasts_widget_value_when_context_carries_one(client, monkey
         {"type": "widget_value", "widget_id": widget_id, "v": 0.42},
         {"type": "widget_triggered", "widget_id": widget_id},
     ]
+
+
+def test_trigger_without_waiting_answers_before_the_flow_ends(client, monkeypatch):
+    # Six requêtes ouvertes suffisent à bloquer un navigateur : le Player n'attend pas la fin (BUG-121).
+    # Le flow doit continuer après la réponse, base comprise, alors que la session de la requête est fermée.
+    import time
+
+    import live
+
+    sent: list[dict] = []
+
+    async def capture(message: dict) -> None:
+        sent.append(message)
+
+    monkeypatch.setattr(live, "broadcast", capture)
+    target = _make_widget(client)
+    widget_id = _make_widget(client)
+    graph = {
+        "nodes": [
+            {"id": "t", "type": "trigger"},
+            {"id": "d", "type": "delay", "data": {"seconds": 0.5}},
+            {"id": "w", "type": "trigger_widget", "data": {"widget_id": target, "v": 0.7}},
+        ],
+        "edges": [{"id": "a", "source": "t", "target": "d"}, {"id": "b", "source": "d", "target": "w"}],
+    }
+    client.put(f"/api/widgets/{widget_id}/block-flow", json={"graph_data": graph})
+
+    resp = client.post(f"/api/widgets/{widget_id}/trigger", json={"context": {}, "wait": False})
+    assert resp.status_code == 204
+    assert resp.content == b""
+    assert sent == [{"type": "widget_triggered", "widget_id": widget_id}]  # parti, pas fini
+
+    deadline = time.monotonic() + 5
+    while len(sent) < 2 and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert (sent[1]["widget_id"], sent[1]["v"]) == (target, 0.7)
+
+
+def test_trigger_unknown_widget_returns_404_without_waiting(client):
+    # L'erreur que le Player affiche : elle précède le lancement, donc elle arrive toujours.
+    assert client.post("/api/widgets/999/trigger", json={"wait": False}).status_code == 404
+
+
+def test_the_number_of_database_connections_is_not_limited():
+    # Chaque flow en cours garde la sienne : à la limite par défaut (15), le suivant figerait le serveur.
+    import db
+
+    assert db.engine.pool._max_overflow == -1

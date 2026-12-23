@@ -13,6 +13,11 @@ build/
 .nova/
 backend/audio/
 backend/simulateur/
+backend/spectacle-verrouille
+backend/exemples-ajoutes
+backend/chronometres.json
+backend/lumiere.json
+backend/lumiere.tmp
 
 # Proxys propres à chaque installation (cf. deploy/macos/proxies.d/exemple.caddy.dist)
 deploy/macos/proxies.d/*.caddy
@@ -30,6 +35,9 @@ dist/
 # Pages du site générées depuis docs/ par deploy/site-docs.mjs
 deploy/site/guide.html
 deploy/site/pl.html
+deploy/site/tutoriels.html
+deploy/site/tutoriel-*.html
+deploy/site/exemple-*.html
 
 # Briefcase (installeurs, DIST-06) : build/ et dist/ sont déjà ignorés plus haut
 /.briefcase/

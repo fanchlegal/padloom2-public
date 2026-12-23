@@ -64,6 +64,10 @@ _pending_cc_flush: dict[tuple[str, int, int], threading.Timer] = {}
 # depuis le démarrage du serveur (pas de requête d'état au device lui-même).
 _last_known_cc_value: dict[tuple[int, int, int], float] = {}
 
+# Où est chaque fader ou bouton rotatif, clé (port, controller, channel), qu'il ait servi à un widget
+# ou non. Donné au flow (`ctx["previous_v"]`) : un bloc peut y voir qu'un fader a bougé ailleurs.
+_positions: dict[tuple[str, int, int], float] = {}
+
 
 def configure(loop: asyncio.AbstractEventLoop, engine=None) -> None:
     """`engine` par défaut = la vraie base (`db.engine`) ; surchargeable pour les
@@ -213,6 +217,14 @@ async def _handle(port_name: str, message: mido.Message) -> None:
     # C'est ce qui fait qu'un simple bloc `condition` et son expression par défaut `v > 0` sépare
     # l'appui du relâchement dans le flow, sans brique dédiée.
     velocity = (message.velocity if message.type == "note_on" else message.value) if is_press else 0
+    normalized = velocity / 127
+
+    extra = {}
+    if message.type == "control_change":
+        # Noté avant tout abandon et avant tout `await` : un mouvement qui ne sert à rien compte aussi.
+        position = (port_name, message.control, message.channel)
+        extra = {"previous_v": _positions.get(position)}
+        _positions[position] = normalized
 
     with Session(_engine) as session:
         # Tous les Devices qui partagent ce port physique (potentiellement plusieurs projets sur
@@ -243,9 +255,9 @@ async def _handle(port_name: str, message: mido.Message) -> None:
             return
         resolved_device_id = binding["device_id"]  # le SIEN, pas un Device arbitraire du port
 
-        normalized = velocity / 127
         context = {
             "v": normalized,
+            **extra,
             "widget_id": widget.id,
             "view_id": widget.view_id,
             "project_id": widget.view.project_id if widget.view else None,
@@ -257,13 +269,15 @@ async def _handle(port_name: str, message: mido.Message) -> None:
         # pas la fin d'un flow long (pad de banque audio).
         widget_id = widget.id
         await live.broadcast({"type": "widget_triggered", "widget_id": widget_id})
-        await run_flow(widget.block_flow.graph_data, context, session)
+        log = await run_flow(widget.block_flow.graph_data, context, session)
 
     if signature["message"] == "control_change":
         # Un fader/knob physique bougé doit se refléter sur le widget continu
         # correspondant à l'écran — sinon l'appui fonctionne mais l'affichage
         # ne suit jamais la position réelle du contrôle (signalé par François).
-        await live.broadcast({"type": "widget_value", "widget_id": widget_id, "v": normalized})
+        # Sauf si un bloc n'a pas suivi le geste : il dit alors où en est resté le widget (`shown_v`).
+        shown = log.context.get("shown_v", normalized)
+        await live.broadcast({"type": "widget_value", "widget_id": widget_id, "v": shown})
         # Retenue pour qu'un Player qui s'ouvre APRÈS ce mouvement (ou qui
         # recharge la page) retrouve la vraie position sans attendre un
         # nouveau geste sur le fader — cf. `resync_fader_values`/BUG-029.
@@ -311,6 +325,9 @@ def _reinitialize_hardware(port_name: str) -> None:
       "Introduction" (cf. BUG-018) — sans ça, le prochain retour LED serait
       silencieusement ignoré (protocole : "sent before any other
       device-specific message")."""
+    # Un fader a pu bouger pendant que l'appareil était débranché : sa position n'est plus connue.
+    for position in [p for p in list(_positions) if p[0] == port_name]:
+        _positions.pop(position, None)
     with Session(_engine) as session:
         device = _find_device_by_port(session, port_name)
         if device is None:

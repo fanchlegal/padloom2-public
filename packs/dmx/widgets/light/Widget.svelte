@@ -14,12 +14,14 @@
 	const fixture = $derived<Fixture | undefined>(
 		fixtures.find((f) => f.id === widget.style.fixture_id)
 	);
+	// Dans l'éditeur de vue il n'y a pas d'état live : on s'en tient au réglage du widget (BUG-149).
+	const assigned = $derived(live.pack.dmx ? !!fixture : widget.style.fixture_id != null);
 	const color = $derived(liveFixtureColor(fixture, dmxState));
 </script>
 
 <div class="light">
 	<div class="bulb" style:background={color ?? 'var(--surface-3)'}></div>
-	<span class="label">{fixture ? label : `${label} (non assigné)`}</span>
+	<span class="label">{assigned ? label : `${label} (non assigné)`}</span>
 </div>
 
 <style>

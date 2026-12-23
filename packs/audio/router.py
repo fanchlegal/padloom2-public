@@ -2,15 +2,19 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 from sqlmodel import Session
 
+import extensions
 from db import get_session
-from packs.audio import engine as audio
+from packs.audio import corrections, engine as audio, loudness, sortie, usages
 from packs.audio import files as audio_files
 from schemas.audio import AudioDeviceOut, AudioFileEntry, AudioFilesListing, AudioSeekRequest, OutputDeviceState
 from packs.audio import channels as audio_service
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
+
+_CONVERT = "Convertis-le en WAV, FLAC ou MP3 avec un logiciel de son, puis importe le résultat"
 
 
 @router.get("/waveform")
@@ -34,20 +38,28 @@ async def get_metadata(file: str) -> dict:
         raise HTTPException(status_code=404, detail="Fichier introuvable")
 
 
+class OutputState(OutputDeviceState):  # `device` nul : la sortie par défaut du système
+    missing: str | None  # la sortie choisie, si elle n'est pas là : le son sort par celle par défaut
+
+
 @router.get("/output-devices", response_model=list[AudioDeviceOut])
 def list_output_devices() -> list[dict]:
-    return audio.list_output_devices()
+    return sortie.devices()
 
 
-@router.get("/output-device", response_model=OutputDeviceState)
-def get_output_device() -> OutputDeviceState:
-    return OutputDeviceState(device=audio.get_output_device())
+@router.get("/output-device", response_model=OutputState)
+def get_output_device() -> dict:
+    return {"device": sortie.index(), "missing": sortie.missing()}
 
 
-@router.put("/output-device", response_model=OutputDeviceState)
-def set_output_device(data: OutputDeviceState) -> OutputDeviceState:
-    audio.set_output_device(data.device)
-    return OutputDeviceState(device=audio.get_output_device())
+@router.put("/output-device", response_model=OutputState)
+def set_output_device(data: OutputDeviceState) -> dict:
+    try:
+        sortie.choose(data.device)
+    except OSError as exc:
+        detail = f"Sortie changée, mais pas enregistrée : elle sera à choisir de nouveau après un redémarrage ({exc})"
+        raise HTTPException(status_code=507, detail=detail)
+    return get_output_device()
 
 
 @router.get("/channels", response_model=list[str])
@@ -76,10 +88,15 @@ def seek(data: AudioSeekRequest) -> dict:
 @router.post("/files/upload", response_model=AudioFileEntry, status_code=201)
 async def upload_file(file: UploadFile = File(...), dir: str = Form("")) -> dict:
     content = await file.read()
+    given = file.filename or "fichier"
     try:
-        name = audio.save_uploaded_file(file.filename or "fichier", content, dir)
+        name = audio.save_uploaded_file(given, content, dir)
     except audio.UnsupportedAudioFileError as exc:
-        raise HTTPException(status_code=415, detail=f"Extension non supportée : {exc}")
+        kind = str(exc).removeprefix(".").upper() or "sans extension"
+        raise HTTPException(status_code=415, detail=f"« {given} » : format non pris en charge ({kind}). {_CONVERT}")
+    except audio.UnreadableAudioFileError:
+        reason = "fichier abîmé, ou d'un autre format que ce que dit son nom"
+        raise HTTPException(status_code=415, detail=f"« {given} » ne se lit pas : {reason}. {_CONVERT}")
     except audio.AudioFileTooLargeError:
         raise HTTPException(status_code=413, detail="Fichier trop volumineux")
     except audio.InvalidAudioPathError:
@@ -96,9 +113,43 @@ def create_folder(dir: str = Form(""), name: str = Form(...)) -> dict:
     return {"name": Path(path).name, "path": path, "is_dir": True}
 
 
-@router.post("/files/move", response_model=AudioFileEntry)
-def move_file(path: str = Form(...), dir: str = Form(""), name: str | None = Form(None)) -> dict:
-    """Renomme (`name`) et/ou déplace (`dir`) un fichier ou dossier."""
+class FileUsage(BaseModel):
+    blocks: int  # tous projets, modèles et versions de vue compris
+    places: list[str]
+    scripts: list[str]  # où un script écrit ce nom : à changer à la main
+
+
+class MovedFile(AudioFileEntry):
+    usage: FileUsage  # les blocs réécrits, et les scripts qui ne l'ont pas été
+
+
+def _inside(path: str) -> Path:
+    target = (audio_files.AUDIO_FILES_DIR / path).resolve()
+    if target == audio_files.AUDIO_FILES_DIR or not target.is_relative_to(audio_files.AUDIO_FILES_DIR):
+        raise HTTPException(status_code=400, detail="Chemin invalide")
+    return target
+
+
+@router.get("/files/usage", response_model=FileUsage)
+def file_usage(path: str, session: Session = Depends(get_session)) -> dict:
+    """Ce qui joue ce fichier, ou ceux de ce dossier : à montrer avant de le supprimer."""
+    return usages.find(session, _inside(path))
+
+
+@router.post("/files/move", response_model=MovedFile)
+def move_file(
+    path: str = Form(...),
+    dir: str = Form(""),
+    name: str | None = Form(None),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Renomme (`name`) et/ou déplace (`dir`) un fichier ou dossier. Les blocs qui le jouent suivent."""
+    old = _inside(path)
+    # Un autre pack range peut-être ses fichiers là, à un nom qui ne doit pas changer : il le dit.
+    refusals: list[str] = []
+    extensions.emit("file_moving", old, refusals)
+    if refusals:
+        raise HTTPException(status_code=409, detail=refusals[0])
     try:
         new_path = audio.move_entry(path, dir, name)
     except audio.InvalidAudioPathError:
@@ -107,7 +158,16 @@ def move_file(path: str = Form(...), dir: str = Form(""), name: str | None = For
         raise HTTPException(status_code=415, detail=f"Extension non supportée : {exc}")
     except audio.AudioPathExistsError:
         raise HTTPException(status_code=409, detail="Un élément porte déjà ce nom à cet endroit")
-    return {"name": Path(new_path).name, "path": new_path, "is_dir": (audio_files.AUDIO_FILES_DIR / new_path).is_dir()}
+    new = audio_files.AUDIO_FILES_DIR / new_path
+    try:
+        usage = usages.follow(session, old, new) if new != old else {"blocks": 0, "places": [], "scripts": []}
+        session.commit()
+    except Exception:
+        # Tout ou rien : le fichier reprend son nom, celui que les blocs ont gardé.
+        session.rollback()
+        new.rename(old)
+        raise
+    return {"name": new.name, "path": new_path, "is_dir": new.is_dir(), "usage": usage}
 
 
 @router.delete("/files", status_code=204)
@@ -118,3 +178,46 @@ def delete_file(path: str) -> None:
         raise HTTPException(status_code=400, detail="Chemin invalide")
     except audio.AudioFolderNotEmptyError:
         raise HTTPException(status_code=409, detail="Le dossier n'est pas vide")
+
+
+class SoundLevel(BaseModel):
+    file: str
+    state: str  # measured, pending, silent, missing, unreadable, unused
+    sound: str | None
+    lufs: float | None
+    proposal: float
+    gain: float | None
+    here: bool
+
+
+class SoundLevels(BaseModel):
+    target: float
+    sounds: list[SoundLevel]
+
+
+class AcceptLevels(BaseModel):
+    project_id: int
+    files: list[str]
+
+
+class RemoveLevels(BaseModel):
+    project_id: int
+    sounds: list[str]
+
+
+@router.get("/levels", response_model=SoundLevels)
+def list_levels(project_id: int, session: Session = Depends(get_session)) -> dict:
+    """Répond tout de suite : ce qui n'est pas encore mesuré l'est en arrière-plan (`pending`)."""
+    return {"target": loudness.TARGET_LUFS, "sounds": corrections.levels(session, project_id)}
+
+
+@router.post("/levels/accept", response_model=SoundLevels)
+def accept_levels(data: AcceptLevels, session: Session = Depends(get_session)) -> dict:
+    corrections.accept(session, data.project_id, data.files)
+    return list_levels(data.project_id, session)
+
+
+@router.post("/levels/remove", response_model=SoundLevels)
+def remove_levels(data: RemoveLevels, session: Session = Depends(get_session)) -> dict:
+    corrections.remove(session, data.sounds)
+    return list_levels(data.project_id, session)

@@ -139,6 +139,8 @@ export class Patch {
 			this.error = (e as Error).message;
 		} finally {
 			this.busy = false;
+			// Un autre projet s'est ouvert pendant la lecture : lire le sien sans attendre.
+			if (pid !== this.pid()) void this.sync();
 		}
 	}
 

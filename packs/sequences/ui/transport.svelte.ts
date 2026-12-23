@@ -1,5 +1,6 @@
 import { sequencesApi } from '../api';
 import { api } from '$lib/api';
+import { openLive } from '$lib/live/socket';
 import type { SequenceStatus } from '../types';
 
 /**
@@ -18,8 +19,7 @@ export class SequenceTransport {
 	loop = $state(false);
 	firedIds = $state<Set<string>>(new Set());
 
-	#ws: WebSocket | null = null;
-	#closed = false;
+	#disconnect = () => {};
 	#getId: () => number;
 	// `beforePlay` : enregistrer les modifications en attente (le moteur relit la base à chaque lancement).
 	#beforePlay: () => Promise<void>;
@@ -57,10 +57,7 @@ export class SequenceTransport {
 	}
 
 	connect = () => {
-		const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-		this.#ws = new WebSocket(`${protocol}//${location.host}/ws`);
-		this.#ws.onmessage = (event) => {
-			const message = JSON.parse(event.data);
+		const receive = (message: any) => {
 			if (message.type === 'widget_triggered') return this.#onWidgetTriggered(message.widget_id);
 			if (message.type === 'widget_value') {
 				// Un bloc qui rejoue un fader le fait bouger à l'écran, mais ce n'est pas un geste :
@@ -86,14 +83,20 @@ export class SequenceTransport {
 				this.position = 0;
 			}
 		};
-		this.#ws.onclose = () => {
-			if (!this.#closed) setTimeout(this.connect, 1500);
-		};
+		this.#disconnect = openLive(receive, (_send, again) => {
+			// La fin a pu passer pendant la coupure, ou le serveur redémarrer.
+			if (!again) return;
+			this.#run(async () => {
+				const { loop } = this;
+				this.applyStatus(await sequencesApi.getSequenceStatus(this.#getId()));
+				// À l'arrêt, le serveur ne connaît pas la boucle choisie ici pour le prochain « Lire ».
+				if (!this.running) this.loop = loop;
+			});
+		});
 	};
 
 	dispose() {
-		this.#closed = true;
-		this.#ws?.close();
+		this.#disconnect();
 	}
 
 	async #run(action: () => Promise<void>) {

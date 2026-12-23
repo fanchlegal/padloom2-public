@@ -20,9 +20,8 @@ BLOCK = {
         {
             "key": "role",
             "label": "Rôle animé",
-            "type": "text",
+            "type": "dmx_role",
             "default": "dimmer",
-            "placeholder": "dimmer",
         },
         *ANIMATION_FIELDS,
     ],

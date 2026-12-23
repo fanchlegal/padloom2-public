@@ -41,8 +41,12 @@
 	function start() {
 		if (running || finished) return;
 		running = true;
+		let counted = performance.now();
 		interval = setInterval(() => {
-			elapsed += 1;
+			// Un onglet en arrière-plan saute des tics : on compte les secondes passées, pas les tics.
+			const seconds = Math.round((performance.now() - counted) / 1000);
+			counted += seconds * 1000;
+			elapsed += seconds;
 			if (countdown && elapsed >= duration) {
 				stop();
 				onTrigger?.();

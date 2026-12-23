@@ -18,6 +18,7 @@
 	import { WaveformCache } from '$packs/sequences/ui/waveforms.svelte';
 	import {
 		FADE_FROM_DURATION,
+		longestFade,
 		TRACK_COLORS,
 		blockColor,
 		blockLabel,
@@ -120,7 +121,7 @@
 				transport.applyStatus(status);
 				sequences = sq;
 				libraryKinds = lk;
-				addKind = 'dmx_output' in lk ? 'dmx_output' : (Object.keys(lk)[0] ?? '');
+				addKind = 'dmx_channels' in lk ? 'dmx_channels' : (Object.keys(lk)[0] ?? '');
 				ready = true;
 			})
 			.catch((e) => (error = (e as Error).message));
@@ -326,7 +327,13 @@
 		if (!block) return;
 		const fileChanged =
 			block.type === 'audio_output' && data.file && data.file !== block.config.file;
-		patchBlock(blockId, { config: data });
+		const patch: Partial<SequenceBlock> = { config: data };
+		if (block.type === 'recall_scene_up_down') {
+			// Sans durée, une pause en plein fondu ne le reprendrait pas.
+			const duration = longestFade(data);
+			if (duration !== longestFade(block.config)) patch.duration = duration;
+		}
+		patchBlock(blockId, patch);
 		if (fileChanged) {
 			// La durée du bloc suit celle du fichier, comme dans padloom v1.
 			try {

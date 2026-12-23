@@ -21,6 +21,7 @@
 	import BlockSourcePreview from '$lib/blocks/BlockSourcePreview.svelte';
 	import { NODE_KINDS, type NodeKindDef } from '$lib/blocks/node-kinds';
 	import { loadLibraryKinds } from '$lib/blocks/library-kinds';
+	import { commit, goTo, redo, start, undo } from './history';
 
 	const widgetId = $derived(Number(page.params.id));
 
@@ -53,6 +54,12 @@
 	let error = $state<string | null>(null);
 	let ready = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let saving = Promise.resolve();
+	let saved = ''; // le dernier état accepté par le serveur
+	// Annuler / rétablir (DEC-184). `restores` remonte le panneau de réglages à chaque retour : un champ y
+	// garde parfois un brouillon (JSON, code), qui montrerait encore l'état d'avant.
+	let history = $state.raw(start(''));
+	let restores = $state(0);
 	let nextNodeSeq = 1;
 	let testPanel = $state<ReturnType<typeof FlowTestPanel>>();
 
@@ -74,11 +81,12 @@
 		Promise.all([api.getWidget(id), api.getBlockFlow(id), loadLibraryKinds()])
 			.then(([w, bf, lk]) => {
 				widget = w;
-				// ponytail : un flow créé hors de ce canvas (API directe) peut omettre `position`
-				// (pas documenté comme requis dans docs/api.md) — SvelteFlow plante sinon en lisant
-				// `.x` d'un position undefined, ce qui bloque toute la page sur "chargement".
+				// ponytail : un flow créé hors de ce canvas (API directe) peut omettre `position` et `data`
+				// (pas documentés comme requis dans docs/api.md) — sans eux SvelteFlow bloque la page sur
+				// "chargement", et le panneau de réglages plante (BUG-112).
 				const loadedNodes = (bf.graph_data.nodes as unknown as Node[]).map((n, i) => ({
 					...n,
+					data: n.data ?? {},
 					position: n.position ?? { x: 320 + (i % 6) * 160, y: 120 + Math.floor(i / 6) * 120 }
 				}));
 				// Chaque flow doit avoir au moins un Déclencheur — plus la peine de le
@@ -96,39 +104,103 @@
 				nodes = nodes.map((n) => ({ ...n, selected: n === trigger }));
 				selectedNodeId = trigger?.id ?? null;
 				libraryKinds = lk;
+				history = start(serialize());
+				saved = history.present;
 				ready = true;
 				if (!hadTrigger) scheduleSave();
 			})
 			.catch((e) => (error = (e as Error).message));
 	});
 
+	/** Le flow tel qu'il est enregistré, sans les champs internes de SvelteFlow. */
+	function serialize() {
+		return JSON.stringify({
+			nodes: nodes.map((n) => ({
+				id: n.id,
+				type: n.type ?? 'script',
+				position: n.position,
+				data: n.data
+			})),
+			edges: edges.map((e) => ({
+				id: e.id,
+				source: e.source,
+				target: e.target,
+				sourceHandle: e.sourceHandle
+			}))
+		});
+	}
+
+	/** Un enregistrement à la fois, dans l'ordre : un envoi lent n'écrase jamais le suivant. */
+	function save(id: number, state: string, restored = false) {
+		saving = saving.then(async () => {
+			try {
+				await api.updateBlockFlow(id, JSON.parse(state));
+				saved = state;
+				error = null;
+			} catch (e) {
+				error = (e as Error).message;
+				// Retour refusé (spectacle verrouillé) : l'écran remontre ce que le serveur a.
+				if (restored && history.present === state) show(goTo(history, saved));
+			}
+		});
+	}
+
 	function scheduleSave() {
+		const id = widgetId;
+		const state = history.present;
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => {
-			api
-				.updateBlockFlow(widgetId, {
-					nodes: nodes.map((n) => ({
-						id: n.id,
-						type: n.type ?? 'script',
-						position: n.position,
-						data: n.data
-					})),
-					edges: edges.map((e) => ({
-						id: e.id,
-						source: e.source,
-						target: e.target,
-						sourceHandle: e.sourceHandle
-					}))
-				})
-				.catch((e) => (error = (e as Error).message));
-		}, 500);
+		saveTimer = setTimeout(() => save(id, state), 500);
+	}
+
+	/** À appeler après chaque geste. Même `key` à la suite (une frappe) : une seule étape. */
+	function changed(label: string, key = '') {
+		const next = commit(history, serialize(), label, key);
+		if (next === history) return;
+		history = next;
+		scheduleSave();
+	}
+
+	function show(next: typeof history) {
+		history = next;
+		const graph = JSON.parse(next.present) as { nodes: Node[]; edges: Edge[] };
+		// Un bloc encore là garde ses mesures et sa sélection : SvelteFlow ne le remesure pas.
+		const live = new Map(nodes.map((n) => [n.id, n]));
+		nodes = graph.nodes.map((n) => ({
+			...n,
+			measured: live.get(n.id)?.measured,
+			selected: live.has(n.id) ? live.get(n.id)?.selected : n.id === selectedNodeId
+		}));
+		edges = graph.edges;
+		restores++;
+		closeContextMenu();
+	}
+
+	function restore(move: typeof undo) {
+		const next = move(history);
+		if (!ready || next === history) return;
+		show(next);
+		clearTimeout(saveTimer);
+		save(widgetId, next.present, true);
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+		const key = e.key.toLowerCase();
+		if (key !== 'z' && key !== 'y') return;
+		// Dans un champ où l'on tape, ⌘Z reste celui du champ. Une case à cocher ou une liste n'en a pas.
+		const typing =
+			'input:not([type=checkbox], [type=color]), textarea, [contenteditable], .cm-editor';
+		if ((e.target as HTMLElement).closest?.(typing) || document.querySelector('dialog[open]'))
+			return;
+		e.preventDefault();
+		restore(key === 'z' && !e.shiftKey ? undo : redo);
 	}
 
 	function addNode(kind: string, position: { x: number; y: number }) {
 		const id = `${kind}-${Date.now()}-${nextNodeSeq++}`;
 		nodes = [...nodes, { id, type: kind, position, data: { ...allKinds[kind].defaultData } }];
 		selectedNodeId = id;
-		scheduleSave();
+		changed('Ajout du bloc');
 	}
 
 	function handleDrop(event: DragEvent) {
@@ -143,20 +215,34 @@
 	}
 
 	function handleNodeDataChange(nodeId: string, data: Record<string, unknown>) {
+		const before = nodes.find((n) => n.id === nodeId)?.data ?? {};
+		const fields = Object.keys({ ...before, ...data }).filter((k) => before[k] !== data[k]);
 		nodes = nodes.map((n) => (n.id === nodeId ? { ...n, data } : n));
-		scheduleSave();
+		changed('Modification du bloc', `${nodeId}:${fields}`);
 	}
 
 	function handleDeleteNode(nodeId: string) {
 		nodes = nodes.filter((n) => n.id !== nodeId);
 		edges = edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
 		selectedNodeId = null;
-		scheduleSave();
+		changed('Suppression du bloc');
+	}
+
+	/** La touche Suppr : comme les menus, elle laisse toujours un Déclencheur (BUG-110). */
+	async function keepOneTrigger({ nodes: gone, edges: cut }: { nodes: Node[]; edges: Edge[] }) {
+		const triggers = gone.filter((n) => n.type === 'trigger');
+		if (triggers.length < triggerCount) return true;
+		const removed = gone.filter((n) => n !== triggers[0]);
+		const ids = new Set(removed.map((n) => n.id));
+		return {
+			nodes: removed,
+			edges: cut.filter((e) => e.selected || ids.has(e.source) || ids.has(e.target))
+		};
 	}
 
 	function handleConnect(connection: Connection) {
 		edges = addEdge(connection, edges);
-		scheduleSave();
+		changed('Ajout du lien');
 	}
 
 	function openNodeContextMenu({ node, event }: { node: Node; event: MouseEvent }) {
@@ -179,7 +265,7 @@
 		else if (contextMenu?.edgeId) {
 			const id = contextMenu.edgeId;
 			edges = edges.filter((e) => e.id !== id);
-			scheduleSave();
+			changed('Suppression du lien');
 		}
 		closeContextMenu();
 	}
@@ -194,7 +280,7 @@
 	<title>Blocs — {widget?.kind ?? ''} — padloom2</title>
 </svelte:head>
 
-<svelte:window onclick={closeContextMenu} />
+<svelte:window onclick={closeContextMenu} onkeydown={onKeydown} />
 
 <div class="page">
 	<header>
@@ -204,6 +290,22 @@
 			<span></span>
 		{/if}
 		<span class="name">Blocs {widget ? `— ${widget.kind}` : ''}</span>
+		{#if ready}
+			{@const nextUndo = history.past.at(-1)?.label}
+			{@const nextRedo = history.future.at(-1)?.label}
+			<button
+				class="btn btn-secondary undo"
+				disabled={!nextUndo}
+				title={nextUndo ? `Annuler : ${nextUndo} (Ctrl+Z)` : 'Rien à annuler'}
+				onclick={() => restore(undo)}>↶ Annuler</button
+			>
+			<button
+				class="btn btn-secondary"
+				disabled={!nextRedo}
+				title={nextRedo ? `Rétablir : ${nextRedo} (Ctrl+Maj+Z)` : 'Rien à rétablir'}
+				onclick={() => restore(redo)}>↷ Rétablir</button
+			>
+		{/if}
 	</header>
 
 	{#if error}
@@ -237,6 +339,7 @@
 				bind:this={canvasEl}
 				ondragover={(e) => e.preventDefault()}
 				ondrop={handleDrop}
+				onkeyup={(e) => e.key.startsWith('Arrow') && changed('Déplacement du bloc', 'clavier')}
 			>
 				<SvelteFlow
 					bind:nodes
@@ -244,6 +347,7 @@
 					bind:viewport
 					{nodeTypes}
 					onconnect={handleConnect}
+					onbeforedelete={keepOneTrigger}
 					onnodeclick={({ node }) => {
 						selectedNodeId = node.id;
 						closeContextMenu();
@@ -254,10 +358,11 @@
 					}}
 					onnodecontextmenu={openNodeContextMenu}
 					onedgecontextmenu={openEdgeContextMenu}
-					ondelete={scheduleSave}
-					onnodedragstop={scheduleSave}
+					ondelete={({ nodes }) => changed(`Suppression du ${nodes.length ? 'bloc' : 'lien'}`)}
+					onnodedragstop={() => changed('Déplacement du bloc')}
 					colorMode="dark"
 					fitView
+					fitViewOptions={{ maxZoom: 0.75 }}
 				>
 					<Background />
 					<Controls />
@@ -276,16 +381,18 @@
 			</div>
 
 			<div class="side">
-				<ConfigPanel
-					node={selectedNode}
-					{libraryKinds}
-					canDeleteTrigger={triggerCount > 1}
-					{widgetId}
-					bindings={widget?.bindings ?? []}
-					onBindingSaved={reloadWidget}
-					onChange={handleNodeDataChange}
-					onDelete={handleDeleteNode}
-				/>
+				{#key restores}
+					<ConfigPanel
+						node={selectedNode}
+						{libraryKinds}
+						canDeleteTrigger={triggerCount > 1}
+						{widgetId}
+						bindings={widget?.bindings ?? []}
+						onBindingSaved={reloadWidget}
+						onChange={handleNodeDataChange}
+						onDelete={handleDeleteNode}
+					/>
+				{/key}
 
 				<FlowTestPanel bind:this={testPanel} {widgetId} />
 			</div>
@@ -324,6 +431,9 @@
 	.name {
 		font-size: 14px;
 		font-weight: 600;
+	}
+	.undo {
+		margin-left: auto;
 	}
 	.error-banner {
 		padding: 12px 20px 0;

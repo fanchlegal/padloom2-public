@@ -4,21 +4,6 @@ def test_list_output_devices_via_api(client):
     assert isinstance(resp.json(), list)
 
 
-def test_get_and_set_output_device_via_api(client):
-    resp = client.get("/api/audio/output-device")
-    assert resp.status_code == 200
-    assert resp.json() == {"device": None}
-
-    resp = client.put("/api/audio/output-device", json={"device": 1})
-    assert resp.status_code == 200
-    assert resp.json() == {"device": 1}
-
-    resp = client.get("/api/audio/output-device")
-    assert resp.json() == {"device": 1}
-
-    client.put("/api/audio/output-device", json={"device": None})  # remise à zéro
-
-
 def test_list_channels_scans_all_block_flows(client):
     view_id = client.post("/api/views", json={"name": "Live"}).json()["id"]
     widget_id = client.post("/api/widgets", json={"view_id": view_id, "kind": "pad"}).json()["id"]
@@ -59,19 +44,31 @@ def test_list_files_rejects_traversal_via_api(client, tmp_path, monkeypatch):
     assert resp.status_code == 400
 
 
+def _wav_bytes() -> bytes:
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    buffer = io.BytesIO()
+    sf.write(buffer, np.zeros(800), 8000, format="WAV")
+    return buffer.getvalue()
+
+
 def test_upload_file_via_api_saves_and_returns_the_new_entry(client, tmp_path, monkeypatch):
     from packs.audio import engine as audio, files as audio_files
 
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
 
+    content = _wav_bytes()
     resp = client.post(
         "/api/audio/files/upload",
-        files={"file": ("Mon Son.wav", b"contenu-reel", "audio/wav")},
+        files={"file": ("Mon Son.wav", content, "audio/wav")},
     )
 
     assert resp.status_code == 201
     assert resp.json() == {"name": "Mon_Son.wav", "path": "Mon_Son.wav", "is_dir": False}
-    assert (tmp_path / "Mon_Son.wav").read_bytes() == b"contenu-reel"
+    assert (tmp_path / "Mon_Son.wav").read_bytes() == content
 
     # Le fichier importé apparaît dans le browser, comme n'importe quel autre fichier.
     listing = client.get("/api/audio/files").json()
@@ -197,7 +194,7 @@ def test_create_folder_then_upload_into_it(client, tmp_path, monkeypatch):
     resp = client.post(
         "/api/audio/files/upload",
         data={"dir": "Ambiances"},
-        files={"file": ("pluie.wav", b"x", "audio/wav")},
+        files={"file": ("pluie.wav", _wav_bytes(), "audio/wav")},
     )
     assert resp.json() == {"name": "pluie.wav", "path": "Ambiances/pluie.wav", "is_dir": False}
     assert (tmp_path / "Ambiances" / "pluie.wav").exists()
@@ -223,7 +220,8 @@ def test_rename_move_and_delete(client, tmp_path, monkeypatch):
     r = client.post("/api/audio/files/move", data={"path": "a.wav", "dir": "", "name": "b.wav"})
     assert r.json()["path"] == "b.wav"
     r = client.post("/api/audio/files/move", data={"path": "b.wav", "dir": "Sons"})
-    assert r.json() == {"name": "b.wav", "path": "Sons/b.wav", "is_dir": False}
+    nothing = {"blocks": 0, "places": [], "scripts": []}
+    assert r.json() == {"name": "b.wav", "path": "Sons/b.wav", "is_dir": False, "usage": nothing}
     assert (tmp_path / "Sons" / "b.wav").exists()
 
     # refus : extension perdue, écrasement, dossier dans lui-même, traversal

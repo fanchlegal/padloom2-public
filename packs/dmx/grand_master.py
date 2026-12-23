@@ -15,6 +15,8 @@ Comme les submasters, seuls les canaux d'intensité sont mis à l'échelle : bai
 doit pas faire partir une lyre en butée (cf. `submasters.INTENSITY_ROLES`).
 """
 
+from models import Device
+
 from . import entities as domain_entities
 from .submasters import INTENSITY_ROLES
 
@@ -86,14 +88,32 @@ def _refresh_unscaled(session) -> None:
             _unscaled[device_id] -= channels
 
 
-async def set_level(pl, value: float) -> None:
-    """Règle le niveau général et ré-envoie tout ce qui était demandé, pour que le geste se voie
-    immédiatement — sans attendre qu'un bloc réécrive les canaux de lui-même."""
+def put_level(session, value: float) -> None:
+    """Change le niveau sans rien envoyer : à l'appelant de le faire."""
     global _level
     _level = max(0.0, min(1.0, value))
-    _refresh_unscaled(pl.session)
+    _refresh_unscaled(session)
+
+
+async def set_level(pl, value: float) -> None:
+    """Règle le niveau général et ré-envoie tout ce qui était demandé, pour que le geste se voie
+    immédiatement — sans attendre qu'un bloc réécrive les canaux de lui-même.
+
+    Sans prendre la main sur les canaux, ce que ferait `pl.dmx.send` : le général ne décide pas de
+    leur valeur, un fondu ou un effet en cours doit continuer (BUG-101).
+
+    Un boîtier débranché ne prive pas les autres : son erreur n'est relevée qu'une fois tous servis,
+    pour que le bloc la signale toujours (BUG-119)."""
+    put_level(pl.session, value)
+    failure: Exception | None = None
     for device_id in list(_requested):
-        try:
-            await pl.dmx.send(device_id, dict(_requested[device_id]))
-        except ValueError:
+        device = pl.session.get(Device, device_id)
+        if device is None:
             _requested.pop(device_id, None)  # Device supprimé entre-temps
+            continue
+        try:
+            await pl.dmx._send_now(device, dict(_requested[device_id]))
+        except Exception as exc:
+            failure = failure or exc
+    if failure is not None:
+        raise failure

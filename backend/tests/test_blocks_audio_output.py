@@ -23,7 +23,9 @@ class _FakePlayer:
             pb.position = int(start_at * pb.samplerate)
             pb.volume = volume
             on_ready(pb)
-        await asyncio.sleep(0.02)
+        # Une pause du ramasse-miettes dure jusqu'à 30 ms : plus court, le son était parfois fini
+        # avant l'appui suivant du test (BUG-078).
+        await asyncio.sleep(0.1)
 
 
 def _graph_with_start_and_end_branches(data: dict) -> dict:
@@ -439,3 +441,26 @@ async def test_audio_bank_play_reports_error_without_a_file_when_stopped(db_sess
 
     assert log.steps[0].handle == "error"
     assert "audio_error" in log.context
+
+
+async def test_the_chosen_sound_wins_over_the_starting_file(db_session, monkeypatch):
+    """*Lecture du son choisi* : `file` vient de la liste, sinon du réglage du bloc."""
+    joues = []
+
+    class _Player(_FakePlayer):
+        async def play(self, file_path: str, **options) -> None:
+            joues.append(file_path)
+            await super().play(file_path, **options)
+
+    monkeypatch.setattr(audio, "_player", _Player())
+    audio._channels.clear()
+    graph = _graph_with_start_and_end_branches({"file": "depart.flac"})
+    graph["nodes"][1]["type"] = "audio_play_chosen"
+
+    for ctx in ({}, {"file": "touche.flac"}):
+        assert (await run_flow(graph, ctx, db_session)).context["order"] == ["start", "end"]
+    assert joues == ["depart.flac", "touche.flac"]
+
+    graph["nodes"][1]["data"] = {}
+    log = await run_flow(graph, {}, db_session)
+    assert log.steps[0].handle == "error" and "order" not in log.context

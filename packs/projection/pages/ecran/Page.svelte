@@ -88,6 +88,15 @@
 	}
 	onMount(stayAwake);
 
+	// Dans une petite fenêtre, le menu caché dessous dépasse : ses barres de défilement passeraient
+	// par-dessus l'image.
+	onMount(() => {
+		const { style } = document.documentElement;
+		const before = style.overflow;
+		style.overflow = 'hidden';
+		return () => (style.overflow = before);
+	});
+
 	function fullscreen() {
 		if (document.fullscreenElement) document.exitFullscreen();
 		else document.documentElement.requestFullscreen().catch(() => {});

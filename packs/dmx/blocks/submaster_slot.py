@@ -5,7 +5,7 @@ Jumeau de `submaster`, qui vise une mémoire fixée à la construction de la vue
 Deux briques plutôt qu'un champ qui choisirait entre les deux (invariant 3).
 """
 
-from .. import submasters
+from .. import faders, submasters
 
 BLOCK = {
     "kind": "submaster_slot",
@@ -44,6 +44,8 @@ async def run(ctx, config, pl):
         level = float(ctx.get("v", 0))
     try:
         await submasters.set_level(pl, scene_id, level)
+        if config.get("source", "v") == "fixed":
+            await faders.show(pl.session)
     except (TypeError, ValueError) as exc:
         ctx["submaster_slot_error"] = str(exc)
         return "error"

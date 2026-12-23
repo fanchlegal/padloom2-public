@@ -2,10 +2,20 @@ import type { NodeKindDef } from '$lib/blocks/node-kinds';
 import type { SequenceBlock, SequenceTrack } from '../types';
 
 // Blocs dont le `fade` vaut par défaut la durée du bloc dans la timeline (miroir de
-// backend/sequence_engine.py::_FADE_FROM_DURATION) : un `fade` absent de la config = durée du bloc,
+// packs/sequences/engine.py::_FADE_FROM_DURATION) : un `fade` absent de la config = durée du bloc,
 // `fade: 0` explicite = instantané. Le champ générique « Fondu » de ConfigPanel ne sait pas
 // exprimer « absent » (un nombre vide devient 0) — l'inspecteur le remplace par son propre contrôle.
-export const FADE_FROM_DURATION = new Set(['dmx_output', 'recall_scene', 'audio_set_volume']);
+export const FADE_FROM_DURATION = new Set([
+	'dmx_channels',
+	'dmx_roles',
+	'recall_scene',
+	'audio_set_volume'
+]);
+
+/** Le plus long des deux temps d'un rappel à montée et descente séparées : la durée de son bloc. */
+export function longestFade(config: Record<string, unknown>): number {
+	return Math.max(0, Number(config.fade_up) || 0, Number(config.fade_down) || 0);
+}
 
 export const TRACK_COLORS = ['#7c6ff7', '#4ea8f7', '#4ade80', '#f0a500', '#f472b6', '#e05a5a'];
 

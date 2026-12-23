@@ -47,7 +47,9 @@ async def send_to_device(device: Device, channel_values: dict[int, int], session
 
 # Un fondu par canal à la fois : (device_id, canal) -> jeton du fondu qui le pilote. Un nouvel
 # envoi (fondu ou non) sur ce canal prend la main, l'ancien fondu s'y arrête net.
-_fade_owner: dict[tuple[int, int], object] = {}
+# Le jeton dit où chaque canal arrivera (cible du fondu, valeur que l'effet rendra) : `table.py` y
+# lit la valeur d'avant d'un canal pris en plein mouvement. Il se compare avec `is`, jamais `==`.
+_fade_owner: dict[tuple[int, int], dict[tuple[int, int], int]] = {}
 # > outputs.dmx.USB_MIN_INTERVAL, sinon le throttle USB pourrait avaler la dernière image du fondu.
 FADE_STEP = 0.05  # ponytail: 20Hz fixe, ajuster (et le throttle USB) si les fondus paraissent saccadés
 
@@ -64,6 +66,10 @@ async def _wait(seconds: float) -> None:
     finally:
         timer_handle.cancel()
         _pending_waits.discard(future)
+
+
+def _progress(elapsed: float, fade: float) -> float:
+    return 1.0 if elapsed >= fade else elapsed / fade
 
 
 class DmxApi:
@@ -86,6 +92,14 @@ class DmxApi:
             await self._send_now(device, channel_values)
             return
 
+        await self._fade(device, channel_values, dict.fromkeys(channel_values, fade), fade)
+
+    async def _fade(
+        self, device: Device, channel_values: dict[int, int], fades: dict[int, float], duration: float
+    ) -> None:
+        """Le fondu de `send`, avec un temps par canal (0 = saute). Un canal arrivé reste tenu jusqu'à
+        `duration`, le plus long de ces temps : le fondu se reprend et se termine d'un bloc."""
+        device_id = device.id
         targets = {ch: v for ch, v in channel_values.items() if 1 <= ch <= 512}
         # Le fondu interpole sur les valeurs DEMANDÉES, pas sur le buffer réellement envoyé :
         # général baissé, celui-ci est déjà atténué et le fondu partirait trop bas vers une cible
@@ -93,15 +107,15 @@ class DmxApi:
         requested = grand_master.requested(device_id)
         current = dmx.get_channels(device_id)
         start = {ch: requested.get(ch, current[ch - 1]) for ch in targets}
-        token = object()
+        token = {(device_id, channel): value for channel, value in targets.items()}
         for channel in targets:
             _fade_owner[(device_id, channel)] = token
         started = time.monotonic()
         try:
             while True:
-                progress = min(1.0, (time.monotonic() - started) / fade)
+                elapsed = min(duration, time.monotonic() - started)
                 frame = {
-                    ch: round(start[ch] + (target - start[ch]) * progress)
+                    ch: round(start[ch] + (target - start[ch]) * _progress(elapsed, fades[ch]))
                     for ch, target in targets.items()
                     if _fade_owner.get((device_id, ch)) is token
                 }
@@ -110,7 +124,7 @@ class DmxApi:
                     # s'arrête là comme un delay coupé (cf. engine.py) au lieu d'émettre `success`.
                     raise asyncio.CancelledError("fondu interrompu")
                 await self._send_now(device, frame)
-                if progress >= 1.0:
+                if elapsed >= duration:
                     return
                 await asyncio.sleep(FADE_STEP)
         finally:
@@ -137,13 +151,16 @@ def fixture_color(fixture: entities.Fixture) -> tuple[int, int, int]:
         index = fixture.base_channel + offset - 1
         return channels[index] if 0 <= index < len(channels) else 0
 
-    r, g, b = value("red"), value("green"), value("blue")
-    if r is not None or g is not None or b is not None:
-        return r or 0, g or 0, b or 0
     dimmer = value("dimmer")
-    if dimmer is not None:
-        return dimmer, dimmer, dimmer
-    return 0, 0, 0
+    colour = [value(role) for role in ("red", "green", "blue", "white", "amber")]
+    if all(c is None for c in colour):
+        return (dimmer or 0,) * 3
+    # Même mélange que `liveFixtureBeam` (ui/fixture-color.ts) : le blanc pousse les trois teintes,
+    # l'ambre le rouge et le vert, et le gradateur multiplie le tout (BUG-064, BUG-148).
+    red, green, blue, white, amber = (c or 0 for c in colour)
+    mix = (red + white + amber, green + white + amber * 0.6, blue + white)
+    scale = min(1, 255 / (max(mix) or 1)) * (255 if dimmer is None else dimmer) / 255
+    return round(mix[0] * scale), round(mix[1] * scale), round(mix[2] * scale)
 
 
 def scene_color(session: Session, scene) -> tuple[int, int, int]:

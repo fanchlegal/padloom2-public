@@ -145,8 +145,8 @@ def create_scene(session: Session, name: str, entries: list[dict], project_id: i
 
 def overwrite_scene(session: Session, scene_id: int, entries: list[dict]) -> Scene | None:
     """Remplace le contenu d'une mémoire existante, en lui gardant son nom. `None` si elle
-    n'existe plus. Écrase, ne fusionne pas : c'est ce qu'on attend d'un « Record » sur une
-    console — garder les canaux non touchés serait un « Update », donc une autre brique."""
+    n'existe plus. Écrase, ne fusionne pas : garder les canaux non touchés est l'affaire du bloc
+    `correct_scene`, qui fusionne avant d'appeler ceci."""
     entity = row(session, "scene", scene_id)
     if entity is None:
         return None

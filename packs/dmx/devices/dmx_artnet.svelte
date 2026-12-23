@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import type { DeviceConfigProps } from '$lib/packs/components';
 
 	// Configuration d'un univers Art-Net. Apportée par ce pack : le noyau ne sait pas ce qu'est
@@ -6,6 +7,9 @@
 	let { config, onChange }: DeviceConfigProps = $props();
 
 	const set = (patch: Record<string, unknown>) => onChange({ ...config, ...patch });
+
+	// Les valeurs affichées d'office sont enregistrées même si personne n'y touche (BUG-126).
+	onMount(() => onChange({ host: '127.0.0.1', universe: 0, ...config }));
 </script>
 
 <div class="row">

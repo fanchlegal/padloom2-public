@@ -25,7 +25,9 @@ DATA_DIR = _BACKEND_DIR if (_BACKEND_DIR / "padloom2.db").exists() else _user_da
 DATABASE_URL = os.environ.get("DATABASE_URL") or f"sqlite:///{DATA_DIR / 'padloom2.db'}"
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-engine = create_engine(DATABASE_URL, echo=False, connect_args=connect_args)
+# `max_overflow=-1` : un flow garde sa connexion jusqu'à sa fin, parfois celle d'un son sans fin. Avec la
+# limite par défaut (15), le seizième figerait tout le serveur 30 s.
+engine = create_engine(DATABASE_URL, echo=False, connect_args=connect_args, max_overflow=-1)
 
 
 @event.listens_for(engine, "connect")

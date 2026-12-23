@@ -14,11 +14,19 @@ from . import dispatch, led, router, transport
 from .api import MidiApi
 
 
+def _on_server_loop(coroutine) -> None:
+    """Attend `coroutine`, depuis le fil de `view_shown`, sur la boucle du serveur. Écrire aux écrans d'un autre
+    fil casse leur liaison si le serveur y écrit au même moment (BUG-129). Pas de serveur (tests) : une boucle à soi."""
+    if dispatch._loop is not None and dispatch._loop.is_running():
+        asyncio.run_coroutine_threadsafe(coroutine, dispatch._loop).result()
+    else:
+        asyncio.run(coroutine)
+
+
 def _on_view_shown(session, view_id: int) -> None:
     led.resync_view_leds(session, view_id)
-    # Diffusion WS uniquement (aucune I/O bloquante), mais on est déjà dans un thread :
-    # `asyncio.run` y crée sa propre boucle, sans toucher à celle du serveur.
-    asyncio.run(dispatch.resync_fader_values(session, view_id))
+    # Diffusion WS uniquement (aucune I/O bloquante) : sans danger pour la boucle du serveur.
+    _on_server_loop(dispatch.resync_fader_values(session, view_id))
 
 
 def _on_device_changed(session, device) -> None:

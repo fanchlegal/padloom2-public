@@ -330,7 +330,8 @@ def create_view(
     """Crée une vue dans le projet courant (ou un autre) et la rend.
 
     Les kwargs restants forment son `canvas_config` — `cols`, `rows`, `cell_size`, `gap`… :
-    leurs clés dépendent du mode de canvas, le noyau ne les interprète pas.
+    leurs clés dépendent du mode de canvas, le noyau ne les interprète pas. En grille, ils
+    complètent celle d'une vue neuve : sans taille de case, elle ne s'affiche pas (BUG-145).
 
     `replace=True` **supprime d'abord toute vue de même nom dans le projet**, widgets et flows
     compris. C'est ce qui rend une macro rejouable, et c'est destructeur : tout réglage fait à
@@ -349,15 +350,11 @@ def create_view(
         ).all():
             views_service.delete_view(session, existing.id)
             _touch(pl, existing.id)  # un écran qui l'affichait doit le savoir
-    view = views_service.create_view(
-        session,
-        ViewCreate(
-            name=name,
-            canvas_mode=CanvasMode(canvas_mode),
-            project_id=project_id,
-            canvas_config=canvas_config,
-        ),
-    )
+    data = ViewCreate(name=name, canvas_mode=CanvasMode(canvas_mode), project_id=project_id)
+    if data.canvas_mode is CanvasMode.grid:
+        canvas_config = data.canvas_config | canvas_config
+    data.canvas_config = canvas_config
+    view = views_service.create_view(session, data)
     _touch(pl, view.id)
     return ViewHandle(pl, view)
 

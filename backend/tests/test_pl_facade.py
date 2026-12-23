@@ -223,10 +223,18 @@ def _capture(sink: list):
 
 
 def test_create_view_puts_its_kwargs_in_the_canvas_config(pl: Pl):
-    view = pl.create_view("Show", cols=9, rows=11, cell_size=62)
-    assert view.canvas_config == {"cols": 9, "rows": 11, "cell_size": 62}
+    view = pl.create_view("Show", cols=9, rows=11, cell_size=62, gap=6)
+    assert view.canvas_config == {"cols": 9, "rows": 11, "cell_size": 62, "gap": 6}
     assert view.project_id == 1  # celui de la vue courante, sans qu'on le précise
     assert pl.view("Show").id == view.id
+
+
+def test_create_view_completes_a_grid_but_not_a_free_canvas(pl: Pl):
+    grid = pl.create_view("Grille", cols=12, rows=4)
+    assert grid.canvas_config == {"cols": 12, "rows": 4, "cell_size": 100, "gap": 12}
+    assert pl.create_view("Nue").canvas_config == {"cols": 8, "rows": 6, "cell_size": 100, "gap": 12}
+    free = pl.create_view("Libre", canvas_mode="free", width=800, height=600)
+    assert free.canvas_config == {"width": 800, "height": 600}
 
 
 def test_create_view_replace_drops_the_namesake_and_its_widgets(pl: Pl, db_session: Session):

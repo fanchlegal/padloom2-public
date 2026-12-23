@@ -63,6 +63,26 @@ def test_fixture_color_from_dimmer_role_is_grayscale(db_session):
     assert dmx_api.fixture_color(domain_entities.Fixture.of(fixture)) == (128, 128, 128)
 
 
+def test_fixture_color_follows_the_dimmer_and_the_white_channel(db_session):
+    """Même couleur que le widget à l'écran (BUG-148)."""
+    device = Device(name="Univers", kind="dmx_artnet", config={"host": "127.0.0.1"})
+    db_session.add(device)
+    db_session.commit()
+    db_session.refresh(device)
+    fixture = domain_entities.Fixture.of(make_fixture(
+        name="PAR", device_id=device.id, base_channel=1,
+        roles={"dimmer": 0, "red": 1, "green": 2, "blue": 3, "white": 4},
+    ))
+    for sent, expected in (
+        ({1: 0, 2: 0, 3: 0, 4: 255, 5: 0}, (0, 0, 0)),  # gradateur fermé : rien ne sort
+        ({1: 51}, (0, 0, 51)),
+        ({1: 255, 4: 0, 5: 200}, (200, 200, 200)),  # blanc seul
+        ({4: 255, 5: 255}, (128, 128, 255)),  # le mélange ne dépasse jamais 255
+    ):
+        dmx.set_channels(device.id, sent)
+        assert dmx_api.fixture_color(fixture) == expected
+
+
 def test_resolve_output_port_apc_mini_looks_for_control(monkeypatch):
     monkeypatch.setattr(midi, "list_ports", lambda: ["APC mini mk2 Notes", "APC mini mk2 Control"])
     assert led_feedback.resolve_output_port("APC mini mk2 Notes", "apc_mini_mk2") == "APC mini mk2 Control"
@@ -94,6 +114,14 @@ def test_apc_rgb_sysex_splits_8bit_components_into_7bit_pairs():
 def test_palette_velocity_maps_pure_red_and_off():
     assert led_feedback._palette_velocity(0, 0, 0) == 0
     assert led_feedback._palette_velocity(200, 10, 10) == 69
+
+
+def test_palette_velocity_keeps_the_hue_of_a_weak_colour():
+    """Un rouge à 30 % reste rouge, un bleu aussi ; un gris reste blanc (BUG-148)."""
+    assert led_feedback._palette_velocity(76, 0, 0) == 69
+    assert led_feedback._palette_velocity(0, 0, 76) == 41
+    assert led_feedback._palette_velocity(0, 0, 255) == 41
+    assert led_feedback._palette_velocity(76, 76, 76) == 3
 
 
 # ── Envoi LED réel (mido mocké, comme test_outputs_midi.py) ─────────────────
@@ -608,3 +636,51 @@ def test_led_set_many_reaches_the_registered_bulk_sink(db_session):
         assert len(calls) == 1
     finally:
         extensions.register_led_bulk_sink(led_feedback.set_widget_colors)
+
+
+# ── Seule la vue affichée tient la surface (BUG-147) ────────────────────────
+
+
+def test_a_widget_of_a_view_that_is_not_shown_does_not_touch_the_surface(db_session, monkeypatch):
+    midi_device = Device(name="Pads", kind="midi", config={"port_name": "Pads"})
+    db_session.add(midi_device)
+    db_session.commit()
+    db_session.refresh(midi_device)
+    widget = _make_bound_widget(db_session, 0, midi_device.id, note=5)
+    other = _make_view(db_session)
+
+    sent: list = []
+    monkeypatch.setattr(mido, "open_output", _fake_open_output(sent))
+    monkeypatch.setattr(midi, "list_ports", lambda: ["Pads"])
+
+    live.set_active_view(object(), other.id)
+    extensions.led_set(db_session, widget.id, (0, 255, 0))
+    extensions.led_set_many(db_session, [(widget.id, (0, 255, 0))])
+    assert sent == []
+
+    live.set_active_view(object(), widget.view_id)  # affichée sur un second Player
+    extensions.led_set(db_session, widget.id, (0, 255, 0))
+    assert [m.note for m in sent] == [5]
+
+
+def test_a_dark_fixture_turns_off_the_button_lit_by_the_previous_view(db_session, monkeypatch):
+    dmx_device = Device(name="Univers", kind="dmx_artnet", config={"host": "127.0.0.1"})
+    midi_device = Device(name="Pads", kind="midi", config={"port_name": "Pads"})
+    db_session.add(dmx_device)
+    db_session.add(midi_device)
+    db_session.commit()
+    db_session.refresh(dmx_device)
+    db_session.refresh(midi_device)
+    fixture = make_fixture(name="Proj", device_id=dmx_device.id, base_channel=1, roles={"dimmer": 0})
+    db_session.add(fixture)
+    db_session.commit()
+    db_session.refresh(fixture)
+    widget = _make_bound_widget(db_session, fixture.id, midi_device.id, note=5)
+
+    sent: list = []
+    monkeypatch.setattr(mido, "open_output", _fake_open_output(sent))
+    monkeypatch.setattr(midi, "list_ports", lambda: ["Pads"])
+
+    extensions.emit("view_shown", db_session, widget.view_id)
+
+    assert [(m.note, m.velocity) for m in sent if m.type == "note_on"] == [(5, 0)]

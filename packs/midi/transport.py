@@ -101,7 +101,13 @@ def _ensure_poller() -> None:
 
 def list_ports() -> list[str]:
     with _midi_lock:
-        return mido.get_output_names()
+        return _named(mido.get_output_names())
+
+
+def _named(ports: list[str | None]) -> list[str]:
+    """Un appareil branché ou débranché pendant la lecture donne un port sans nom (`None`) : l'import
+    d'un projet entier était refusé à cause de lui (BUG-150)."""
+    return [p for p in ports if p]
 
 
 def _counterpart(name: str, available: list[str]) -> str:
@@ -118,8 +124,8 @@ def _counterpart(name: str, available: list[str]) -> str:
 def list_device_ports() -> list[str]:
     """Ports proposés à la configuration d'un Device : entrées, plus les sorties sans entrée jumelle."""
     with _midi_lock:
-        inputs = mido.get_input_names()
-        return inputs + [o for o in mido.get_output_names() if _counterpart(o, inputs) not in inputs]
+        inputs = _named(mido.get_input_names())
+        return inputs + [o for o in _named(mido.get_output_names()) if _counterpart(o, inputs) not in inputs]
 
 
 if sys.platform == "darwin":
@@ -143,7 +149,7 @@ def pump_coremidi() -> None:
 
 def list_input_ports() -> list[str]:
     with _midi_lock:
-        return mido.get_input_names()
+        return _named(mido.get_input_names())
 
 
 def build_message(message_type: str, **kwargs) -> mido.Message:
@@ -153,7 +159,7 @@ def build_message(message_type: str, **kwargs) -> mido.Message:
 def _get_port(port_name: str) -> "mido.ports.BaseOutput":
     port = _ports.get(port_name)
     if port is None or port.closed:
-        port = mido.open_output(_counterpart(port_name, mido.get_output_names()))
+        port = mido.open_output(_counterpart(port_name, _named(mido.get_output_names())))
         _ports[port_name] = port
     return port
 
@@ -182,7 +188,7 @@ def start_listening(
             _on_ready_callbacks[port_name] = on_ready
         if is_listening(port_name):
             return
-        _input_ports[port_name] = _open_input(_counterpart(port_name, mido.get_input_names()))
+        _input_ports[port_name] = _open_input(_counterpart(port_name, _named(mido.get_input_names())))
         _ensure_poller()
         hook = _on_ready_callbacks.get(port_name)
         if hook is not None:

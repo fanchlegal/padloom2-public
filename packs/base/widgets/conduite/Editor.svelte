@@ -75,9 +75,12 @@
 	};
 </script>
 
-<button type="button" class="btn btn-secondary" onclick={open}>
-	Modifier les passages{passages.length ? ` (${passages.length})` : ''}
-</button>
+<!-- Une conduite qui en suit une autre n'a pas de passages à elle : ils se modifient là-bas. -->
+{#if !widget.style.source_widget_id}
+	<button type="button" class="btn btn-secondary" onclick={open}>
+		Modifier les passages{passages.length ? ` (${passages.length})` : ''}
+	</button>
+{/if}
 
 <dialog
 	bind:this={dialogEl}

@@ -8,7 +8,7 @@ from starlette.requests import ClientDisconnect
 
 from db import get_session
 
-from . import files, screen, surtitles
+from . import files, screen, surtitles, usages
 
 router = APIRouter(prefix="/api/projection", tags=["projection"])
 live_router = APIRouter()  # /ws/projection, hors du préfixe /api comme le canal des Players
@@ -19,6 +19,12 @@ class FileOut(BaseModel):
     name: str
     url: str
     size: int
+
+
+class FileUsage(BaseModel):
+    blocks: int  # tous projets, modèles et versions de vue compris
+    places: list[str]
+    scripts: list[str]
 
 
 class ScreenOut(BaseModel):
@@ -56,6 +62,12 @@ def _delete(name: str, media: str, missing: str) -> None:
         files.delete(name, media)
     except files.FileMissing:
         raise HTTPException(status_code=404, detail=missing)
+
+
+@router.get("/usage", response_model=FileUsage)
+def file_usage(name: str, session: Session = Depends(get_session)) -> dict:
+    """Ce qui projette cette image ou cette vidéo."""
+    return usages.find(session, name)
 
 
 @router.get("/images", response_model=list[FileOut])

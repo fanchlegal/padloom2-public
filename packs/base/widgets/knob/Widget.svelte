@@ -33,6 +33,15 @@
 		if (Number.isFinite(v)) value = Math.max(0, Math.min(1, v));
 	});
 
+	// Un contrôleur physique est retenu (bloc « Reprise douce d'un fader ») : où il est, et par où
+	// aller pour le rejoindre. `null` : il a repris la main.
+	let heldAt = $state<number | null>(null);
+	$effect(() => {
+		if (command?.command !== 'fader_held') return;
+		const v = (command.payload as { v?: number | null } | undefined)?.v;
+		heldAt = typeof v === 'number' ? v : null;
+	});
+
 	function emit(force = false) {
 		if (!onChange) return;
 		const now = performance.now();
@@ -97,15 +106,28 @@
 		<line
 			x1="12"
 			y1="12"
-			x2="16"
-			y2="8"
+			x2="12"
+			y2="6.3"
 			stroke="var(--accent)"
 			stroke-width="2.2"
 			stroke-linecap="round"
 			transform="rotate({angle} 12 12)"
 		/>
+		{#if heldAt !== null}
+			<line
+				x1="12"
+				y1="5.6"
+				x2="12"
+				y2="1.4"
+				stroke="var(--orange)"
+				stroke-width="2"
+				stroke-linecap="round"
+				transform="rotate({-135 + heldAt * 270} 12 12)"
+			/>
+		{/if}
 	</svg>
 	<span class="label">{label}</span>
+	{#if heldAt !== null}<span class="held">{heldAt < value ? '▲ Monte' : '▼ Descends'}</span>{/if}
 </div>
 
 <style>
@@ -136,5 +158,9 @@
 	.label {
 		font-size: 11px;
 		color: var(--text-secondary);
+	}
+	.held {
+		font-size: 11px;
+		color: var(--orange);
 	}
 </style>

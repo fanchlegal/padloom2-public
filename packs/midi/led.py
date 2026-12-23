@@ -16,6 +16,7 @@ import time
 import mido
 from sqlmodel import Session, select
 
+import live
 from services import binding_queries
 from models import Device, Widget
 from packs.midi import transport as midi
@@ -104,15 +105,19 @@ def resolve_output_port(input_port_name: str, hardware_profile: str | None) -> s
 def _palette_velocity(r: int, g: int, b: int) -> int:
     """Couleur RGB -> vélocité palette Launchpad classique (0-127), pour tout
     device sans encodage RGB exact connu (cf. `_hex_to_velocity` de padloom,
-    adapté ici pour partir de RGB directement plutôt que d'un hex de widget)."""
-    if max(r, g, b) < 40:
+    adapté ici pour partir de RGB directement plutôt que d'un hex de widget).
+    La palette n'a pas de niveau : la teinte se choisit sur la couleur ramenée à pleine force, sinon
+    un rouge à 30 % ne passe aucun seuil et sort blanc (BUG-148)."""
+    peak = max(r, g, b)
+    if peak < 40:
         return 0
+    r, g, b = (c * 255 // peak for c in (r, g, b))
     if r > 120 and g > 120 and b > 120 and max(r, g, b) - min(r, g, b) < 80:
         return 3
     palette = [
         (r > 150 and r > g * 2 and r > b * 2, 69),
         (g > 150 and g > r * 2 and g > b * 2, 17),
-        (b > 150 and b > g * 1.5 and r < g, 41),
+        (b > 150 and b > g * 1.5 and r <= max(g, 80), 41),
         (g > 120 and b > 120 and r < min(g, b) * 0.5, 29),
         (r > 150 and g > 150 and b < min(r, g) * 0.5, 90),
         (r > 150 and b > 150 and g < min(r, b) * 0.5, 57),
@@ -416,7 +421,14 @@ def set_widget_color(session: Session, widget_id: int, rgb: tuple[int, int, int]
 
 def _target_of(session: Session, widget_id: int) -> tuple[str, str | None, int] | None:
     """(port de sortie, famille de matériel, index LED) du widget, ou None s'il n'a rien à
-    allumer — pas de déclencheur MIDI, périphérique disparu, touche sans LED."""
+    allumer — pas de déclencheur MIDI, périphérique disparu, touche sans LED, ou une vue qu'aucun
+    Player n'affiche : la surface montre la vue ouverte, et la même touche peut y servir à autre
+    chose (BUG-147). Aucun Player ouvert : repli permissif (cf. `live.active_view_ids`)."""
+    active = live.active_view_ids()
+    if active:
+        widget = session.get(Widget, widget_id)
+        if widget is None or widget.view_id not in active:
+            return None
     binding = binding_queries.first_of_kind(session, widget_id, "midi")
     if not binding or binding.get("message") not in ("note", "control_change"):
         return None

@@ -66,6 +66,10 @@ def _block_config(block: dict, offset: float) -> dict:
     elapsed = max(0.0, offset - block["start"])
     if block["type"] in _FADE_FROM_DURATION and config.get("fade") is None:
         config["fade"] = max(0.0, block.get("duration", 0.0) - elapsed)
+    if block["type"] == "recall_scene_up_down" and elapsed:
+        # Ses deux temps sont toujours dans la config : à la reprise, chacun ne dure que ce qui reste.
+        for key in ("fade_up", "fade_down"):
+            config[key] = max(0.0, float(config.get(key) or 0) - elapsed)
     if block["type"] in _EFFECT_BLOCKS and not config.get("duration"):
         # Un effet dure le temps de son bloc (durée 0 = jusqu'à un bloc « Arrêter l'effet »).
         config["duration"] = max(0.0, block.get("duration", 0.0) - elapsed)

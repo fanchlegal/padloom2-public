@@ -6,8 +6,10 @@ huit faders de servir un PC LED (rouge, vert, bleu, blanc, ambre, UV) puis un la
 zoom…) sans rien reconfigurer.
 """
 
+import asyncio
+
 from .. import entities as domain_entities, roles_ui, state as console_state
-from ..block_values import resolve_value
+from ..block_values import resolve_value, settle
 
 BLOCK = {
     "kind": "dmx_role_index",
@@ -61,10 +63,15 @@ async def run(ctx, config, pl):
         ctx["dmx_role_index_error"] = f"Aucun projecteur sélectionné n'a un rôle n° {index}"
         return "error"
 
-    for device_id, values in channels_by_device.items():
-        try:
-            await pl.dmx.send(device_id, values, fade=fade)
-        except ValueError as exc:
-            ctx["dmx_role_index_error"] = str(exc)
-            return "error"
+    if blind:
+        return "success"  # Programmeur seul : la sortie n'est pas touchée, comme `dmx_roles`
+
+    results = await asyncio.gather(  # fondus en parallèle
+        *(pl.dmx.send(d, v, fade=fade) for d, v in channels_by_device.items()), return_exceptions=True
+    )
+    try:
+        settle(results)
+    except ValueError as exc:  # Device supprimé entre-temps
+        ctx["dmx_role_index_error"] = str(exc)
+        return "error"
     return "success"

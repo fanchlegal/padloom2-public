@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { audioApi } from '../api';
+	import { audioApi, type FileUsage } from '../api';
 
 	type Listing = Awaited<ReturnType<typeof audioApi.listAudioFiles>>;
 
@@ -63,15 +63,52 @@
 		}
 	}
 
+	const SHOWN = 8;
+	const lines = (places: string[]) =>
+		places
+			.slice(0, SHOWN)
+			.map((p) => `• ${p}`)
+			.concat(places.length > SHOWN ? [`… et ${places.length - SHOWN} autres endroits`] : [])
+			.join('\n');
+	const count = (n: number) => (n > 1 ? `${n} blocs` : '1 bloc');
+
+	function move(path: string, dir: string, name?: string) {
+		return act(async () => {
+			const { usage } = await audioApi.moveAudioEntry(path, dir, name);
+			const done = usage.blocks
+				? `Le nouveau nom est repris dans ${count(usage.blocks)} :\n${lines(usage.places)}`
+				: '';
+			const todo = usage.scripts.length
+				? `À changer à la main, un script y écrit l’ancien nom :\n${lines(usage.scripts)}`
+				: '';
+			if (done || todo) alert([done, todo].filter(Boolean).join('\n\n'));
+			// L'éditeur ouvert tient encore les anciens noms, et les remettrait au prochain enregistrement.
+			if (done) location.reload();
+		});
+	}
+
 	function rename(e: { name: string; path: string }) {
 		const name = prompt('Nouveau nom', e.name);
-		if (name && name !== e.name)
-			act(() => audioApi.moveAudioEntry(e.path, listing?.current ?? '', name));
+		if (name && name !== e.name) move(e.path, listing?.current ?? '', name);
+	}
+
+	function warning(usage: FileUsage) {
+		const played = usage.blocks
+			? `\n\n${count(usage.blocks)} ${usage.blocks > 1 ? 'le jouent et ne joueront' : 'le joue et ne jouera'} plus rien :\n${lines(usage.places)}`
+			: '';
+		const named = usage.scripts.length
+			? `\n\nUn script écrit son nom :\n${lines(usage.scripts)}`
+			: '';
+		return played + named || '\n\nAucun bloc ne le joue.';
 	}
 
 	function remove(e: { name: string; path: string; is_dir: boolean }) {
-		if (confirm(`Supprimer ${e.is_dir ? 'le dossier' : 'le fichier'} « ${e.name} » ?`))
-			act(() => audioApi.deleteAudioEntry(e.path));
+		act(async () => {
+			// Un dossier ne se supprime que vide : rien n'en est joué.
+			const more = e.is_dir ? '' : warning(await audioApi.getAudioFileUsage(e.path));
+			if (confirm(`Supprimer ${e.is_dir ? 'le dossier' : 'le fichier'} « ${e.name} » ?${more}`))
+				await audioApi.deleteAudioEntry(e.path);
+		});
 	}
 
 	// glisser une ligne sur un dossier (liste, « parent » ou fil d'Ariane) la déplace dedans
@@ -85,7 +122,7 @@
 				e.stopPropagation();
 				const path = dragged;
 				dragged = null;
-				act(() => audioApi.moveAudioEntry(path, dir));
+				move(path, dir);
 			}
 		};
 	}
@@ -148,7 +185,7 @@
 			<input
 				bind:this={fileInput}
 				type="file"
-				accept=".mp3,.wav,.ogg,.flac,.aiff,.aif,.m4a,audio/*"
+				accept=".mp3,.wav,.ogg,.flac,.aiff,.aif,audio/*"
 				hidden
 				onchange={(e) => {
 					upload(e.currentTarget.files?.[0]);
@@ -195,6 +232,9 @@
 							onclick={() => pick(entry.path)}
 						>
 							🎵 {entry.name}
+							{#if /\.m4a$/i.test(entry.name)}
+								<em class="err">ne se lit pas : à convertir en WAV, FLAC ou MP3</em>
+							{/if}
 						</button>
 					{/if}
 					<span class="actions">
@@ -221,6 +261,7 @@
 	}
 	.file-field input {
 		flex: 1;
+		min-width: 0; /* sinon il garde sa largeur d'origine et pousse le bouton hors du panneau */
 	}
 	.file-field button {
 		padding: 8px 10px;

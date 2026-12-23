@@ -61,6 +61,22 @@ de relâchement — l'éditeur refuse un control_change.
 Un widget sans déclencheur `midi_release` ne réagit pas quand on lève le doigt : c'est le
 comportement de tous les widgets ordinaires, et celui d'avant cette tâche.
 
+## Pas d'appui long depuis un contrôleur
+
+Le widget *Pad (appui long)* du pack `base` ne demande de garder l'appui qu'à l'écran. Lié à un bouton physique,
+il part **dès l'appui, même bref**. Ne lie pas de contrôleur à un pad que tu veux protéger
+([guide](../user-guide.md#protéger-un-pad-dun-appui-involontaire)).
+
+## Ce qu'un fader dit au flow
+
+Un fader ou un bouton rotatif (`control_change`) passe `ctx["v"]`, sa position, et `ctx["previous_v"]`, celle
+d'avant ce geste. Tous ses mouvements comptent, même ceux qui n'ont actionné aucun widget. `None` au premier
+mouvement après le démarrage ou après un rebranchement.
+
+Après le flow, la position est montrée sur le widget à l'écran. Si un bloc a écrit `ctx["shown_v"]`, c'est cette
+valeur-là qui s'affiche : le geste n'a pas été suivi. Le bloc *Reprise douce d'un fader* s'en sert
+([guide](../user-guide.md#éviter-quun-fader-fasse-sauter-la-lumière)).
+
 ## Ce que la refonte v2 a changé (R3/R4, fait)
 
 - `Widget.midi_binding` est devenu `Binding(widget_id, kind="midi", config)` : un même widget peut

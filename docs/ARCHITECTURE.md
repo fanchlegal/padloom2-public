@@ -98,7 +98,7 @@ Il n'y a pas d'autre porte.
 | `extensions.register_device_kind(...)` | un `kind` de Device, son libellé, ses ports |
 | `entities.register(kind, lister, …)` | un type d'entité, ses champs, sa page, son `scoped` |
 | `extensions.register_pl_api(nom, cls)` | `pl.<nom>` dans le code d'un bloc |
-| `extensions.on(événement, fn)` | `panic`, `view_shown`, `device_changed`, `flow_changed` |
+| `extensions.on(événement, fn)` | `panic`, `view_shown`, `device_changed`, `flow_changed` ; `show_check`, émis par le pack `verification` : y ajouter ce que seul ton pack sait vérifier (`report.problem`, `report.unknown`, `report.ok`) |
 | `extensions.register_led_sink(fn)` | un puits, pour qu'un pack pousse sans importer l'autre |
 | `extensions.register_led_bulk_sink(fn)` | le même puits, pour plusieurs widgets d'un coup |
 | `extensions.register_file_store(fn)` | ses fichiers dans l'archive de projet |

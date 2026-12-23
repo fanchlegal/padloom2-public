@@ -23,7 +23,7 @@
 		}
 		testing = true;
 		try {
-			testResult = await api.triggerWidget(widgetId, context);
+			testResult = await api.testWidget(widgetId, context);
 		} catch (e) {
 			testError = (e as Error).message;
 		} finally {

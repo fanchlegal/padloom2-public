@@ -33,6 +33,9 @@
 	/** Les personnages et le décor du spectacle qui ne sont pas posés dans la mémoire choisie. */
 	const away = $derived(ed.P.it.filter((i) => !ed.C.pl[i.id]?.on && has(i.n)));
 	const unplaced = $derived(patch.unplaced.filter((p) => has(p.name)));
+	/** « Déjà dans le projet » : ouverte ou fermée à la main, elle le reste. `null` : jamais touchée,
+	 * elle s'ouvre d'elle-même si elle est courte. */
+	let opened = $state<boolean | null>(null);
 	const universe = (id: number) => patch.devices.findIndex((d) => d.id === id) + 1;
 	const grab = (add: () => unknown) => (e: DragEvent) => {
 		e.dataTransfer?.setData('text/plain', '');
@@ -162,7 +165,12 @@
 		>
 	{/if}
 	{#if unplaced.length}
-		<details open={!!q || unplaced.length < 6}>
+		<details
+			open={!!q || (opened ?? unplaced.length < 6)}
+			ontoggle={(e) => {
+				if (!q) opened = e.currentTarget.open;
+			}}
+		>
 			<summary>Déjà dans le projet</summary>
 			{#each unplaced as p (p.id)}
 				<button

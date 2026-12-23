@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
-	import type { Fixture } from '../../types';
+	import type { Fixture, PatchAlert } from '../../types';
 	import { patchRows, roleList, span } from './patch-sheet';
 
 	// Le patch sur papier, pour accrocher et adresser. Invisible à l'écran ; à l'impression, il
@@ -8,10 +8,16 @@
 	let {
 		project,
 		fixtures,
+		alerts,
 		deviceName
-	}: { project: string; fixtures: Fixture[]; deviceName: (id: number) => string } = $props();
+	}: {
+		project: string;
+		fixtures: Fixture[];
+		alerts: PatchAlert[];
+		deviceName: (id: number) => string;
+	} = $props();
 
-	const rows = $derived(patchRows(fixtures, deviceName));
+	const rows = $derived(patchRows(fixtures, alerts, deviceName));
 	const today = () => new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' });
 	let date = $state(today());
 </script>
@@ -53,27 +59,23 @@
 	</thead>
 	<tbody>
 		{#each rows as r, i (r.fixture.id)}
-			<tr class:next-device={i > 0 && r.fixture.device_id !== rows[i - 1].fixture.device_id}>
+			<tr
+				class:noted={r.alerts.length > 0}
+				class:next-device={i > 0 && r.fixture.device_id !== rows[i - 1].fixture.device_id}
+			>
 				<td>{r.device}</td>
 				<td class="address">{r.first}</td>
-				<td class="name">
-					{r.fixture.name}
-					{#if r.shared.length > 0}
-						<span class="shared">
-							Canaux partagés avec
-							{r.shared
-								.map(
-									(s) =>
-										`${s.name} (${s.first === s.last ? 'canal' : 'canaux'} ${span(s.first, s.last)})`
-								)
-								.join(', ')}
-						</span>
-					{/if}
-				</td>
+				<td class="name">{r.fixture.name}</td>
 				<td>{r.fixture.category ?? '—'}</td>
 				<td class="channels">{r.roles.length > 0 ? span(r.first, r.last) : '—'}</td>
 				<td>{roleList(r.roles)}</td>
 			</tr>
+			{#each r.alerts as a, n (n)}
+				<tr class="note">
+					<td colspan="2"></td>
+					<td colspan="4"><span class:wrong={a.a_corriger}>{a.texte}</span></td>
+				</tr>
+			{/each}
 		{/each}
 	</tbody>
 </table>
@@ -149,12 +151,23 @@
 		.name {
 			font-weight: 700;
 		}
-		.shared {
+		/* Collée à son projecteur : le trait passe dessous, le saut de page aussi. */
+		.noted td,
+		.note:has(+ .note) td {
+			border-bottom: 0;
+		}
+		.note {
+			break-before: avoid;
+		}
+		.note td {
+			padding-top: 0;
+			font-size: 9pt;
+		}
+		.wrong {
 			display: block;
-			margin-top: 2pt;
 			padding: 2pt 4pt;
 			border: 1pt solid #000;
-			font-size: 9pt;
+			font-weight: 700;
 		}
 	}
 </style>

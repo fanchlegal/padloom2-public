@@ -47,6 +47,7 @@ def _build_project(client) -> dict:
         "nodes": [
             {"id": "t", "type": "trigger", "data": {}},
             {"id": "a", "type": "recall_scene", "data": {"scene_id": scene["id"], "fade": 0}},
+            {"id": "a2", "type": "recall_scene_up_down", "data": {"scene_id": scene["id"], "fade_up": 2, "fade_down": 6}},
             {"id": "b", "type": "play_sequence", "data": {"sequence_id": sequence["id"]}},
             {"id": "c", "type": "select_fixture", "data": {"fixture_ids": [fixture["id"]], "mode": "replace"}},
             {"id": "d", "type": "script", "data": {"code": "await pl.call(12, 'x')"}},
@@ -105,6 +106,7 @@ def test_export_then_import_recreates_the_project_with_rewritten_references(clie
     assert binding["kind"] == "midi"
     assert binding["config"]["device_id"] == device_midi["id"] and binding["config"]["note"] == 11
     nodes = {n["id"]: n["data"] for n in client.get(f"/api/widgets/{widget['id']}/block-flow").json()["graph_data"]["nodes"]}
+    assert nodes["a2"] == {"scene_id": scene["id"], "fade_up": 2, "fade_down": 6}
     assert nodes["a"]["scene_id"] == scene["id"] and nodes["b"]["sequence_id"] == sequence["id"]
     assert nodes["c"]["fixture_ids"] == [fixture["id"]]
 
@@ -122,6 +124,8 @@ def test_import_empties_references_when_the_project_has_no_object_of_that_kind_l
     des widgets en citent encore. Ni refus de tout le projet, ni ancien numéro gardé : il pourrait
     désigner l'objet d'un autre projet."""
     monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
+    monkeypatch.setattr(midi, "list_device_ports", lambda: [])  # jamais les vrais ports de la machine
+    monkeypatch.setattr(dmx, "list_serial_ports", lambda: [])
     ids = _build_project(client)
     for kind in ("scene", "fixture"):
         assert client.delete(f"/api/entities/{kind}/{ids[kind]}").status_code == 204
@@ -134,12 +138,26 @@ def test_import_empties_references_when_the_project_has_no_object_of_that_kind_l
     [widget] = client.get(f"/api/views/{view['id']}").json()["widgets"]
     assert widget["style"] == {"label": "Go", "fixture_id": None}
     nodes = {n["id"]: n["data"] for n in client.get(f"/api/widgets/{widget['id']}/block-flow").json()["graph_data"]["nodes"]}
+    assert nodes["a2"]["scene_id"] is None
     assert nodes["a"]["scene_id"] is None and nodes["c"]["fixture_ids"] == []
     [sequence] = client.get(f"/api/sequences?project_id={new}").json()
     assert sequence["blocks"][0]["config"]["scene_id"] is None
     assert nodes["b"]["sequence_id"] == sequence["id"]  # le reste est toujours réécrit
     assert any(f"scene {ids['scene']} absente" in w for w in body["warnings"])
     assert any(f"fixture_id » : référence {ids['fixture']} absente" in w for w in body["warnings"])
+
+
+def test_import_survives_a_midi_port_without_a_name(client, monkeypatch, tmp_path):
+    """BUG-150 : un appareil qui disparaît pendant la lecture des ports donne un nom `None`."""
+    monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path)
+    monkeypatch.setattr(midi.mido, "get_input_names", lambda: [None, "LPX Present Out"])
+    monkeypatch.setattr(midi.mido, "get_output_names", lambda: [None])
+    ids = _build_project(client)
+
+    result = _import(client, client.get(f"/api/projects/{ids['project']}/export").content)
+    assert result.status_code == 201, result.text
+    [issue] = [p for p in result.json()["ports"] if p["kind"] == "midi"]
+    assert issue["candidates"] == ["LPX Present Out"]
 
 
 def test_import_renames_a_sound_that_already_exists_with_other_content(client, monkeypatch, tmp_path):
@@ -160,6 +178,57 @@ def test_import_renames_a_sound_that_already_exists_with_other_content(client, m
     renamed = sequence["blocks"][1]["config"]["file"]
     assert renamed.startswith("son-") and (tmp_path / "cible" / renamed).read_bytes() == b"NOUVEAU"
     assert any("importé sous" in w for w in body["warnings"])
+
+
+def test_export_takes_the_files_that_scripts_name(client, monkeypatch, tmp_path):
+    source = tmp_path / "source"
+    (source / "acte 1").mkdir(parents=True)
+    monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", source)
+    named = ["l'orage.wav", "acte 1/pluie.wav", "vent.wav", "nuit.wav", "son.mp3"]
+    for name in [*named, "jamais.wav"]:
+        (source / name).write_bytes(name.encode())
+    (tmp_path / "dehors.wav").write_bytes(b"x")
+    monkeypatch.setattr(midi, "list_device_ports", lambda: [])
+    ids = _build_project(client)
+    # Un nom dans le script de démarrage, un pad, une séquence et une macro.
+    [view] = client.get(f"/api/views?project_id={ids['project']}").json()
+    client.patch(f"/api/views/{view['id']}", json={"init_script": 'await pl.audio.play("l\'orage.wav")'})
+    pad = client.post("/api/widgets", json={"view_id": view["id"], "kind": "pad"}).json()["id"]
+    code = f"for n in ['acte 1/pluie.wav', 'absent.wav', '../dehors.wav', {str(tmp_path / 'dehors.wav')!r}]: pass"
+    graph = {"nodes": [{"id": "s", "type": "script", "data": {"code": code}}], "edges": []}
+    client.put(f"/api/widgets/{pad}/block-flow", json={"graph_data": graph})
+    step = {"id": "b", "type": "script", "config": {"code": "x = 'vent.wav'"}, "track_id": "t", "start": 0}
+    sequence = {"name": "Orage", "project_id": ids["project"], "tracks": [{"id": "t", "name": "T"}], "blocks": [step]}
+    assert client.post("/api/sequences", json=sequence).status_code == 201
+    macro = {"name": "Pose", "project_id": ids["project"], "data": {"code": "x = 'nuit.wav'"}}
+    assert client.post("/api/entities/macro", json=macro).status_code == 201
+
+    answer = client.get(f"/api/projects/{ids['project']}/export")
+    warnings = json.loads(__import__("urllib.parse").parse.unquote(answer.headers["x-export-warnings"]))
+    with zipfile.ZipFile(io.BytesIO(answer.content)) as zf:
+        assert sorted(n for n in zf.namelist() if n.startswith("audio/")) == sorted(f"audio/{n}" for n in named)
+    [renamed] = [w for w in warnings if "script gardera l'ancien nom" in w]
+    assert "« acte 1/pluie.wav »" in renamed and "son.mp3" not in renamed and "absent" not in renamed
+    assert any("par son chemin complet : non exporté" in w for w in warnings)
+
+    monkeypatch.setattr(audio_files, "AUDIO_FILES_DIR", tmp_path / "cible")
+    assert _import(client, answer.content).status_code == 201
+    assert (tmp_path / "cible" / "acte 1" / "pluie.wav").read_bytes() == b"acte 1/pluie.wav"
+
+    # Rien de renommé, rien à dire ; un autre contenu sous le même nom, et l'import nomme chaque script.
+    assert not [w for w in _import(client, answer.content).json()["warnings"] if "écrit encore" in w]
+    for name in named:
+        (tmp_path / "cible" / name).write_bytes(b"autre")
+    told = [w for w in _import(client, answer.content).json()["warnings"] if "écrit encore" in w]
+    assert len(told) == 4 and not any("son.mp3" in w for w in told)  # son.mp3 : un bloc, qui suit
+    for name, where in {
+        "l'orage.wav": f"vue « {view['name']} » → script de démarrage",
+        "acte 1/pluie.wav": f"vue « {view['name']} » → pad (#",
+        "vent.wav": "→ Orage",
+        "nuit.wav": "→ Pose",
+    }.items():
+        [line] = [w for w in told if f"« {name} » au lieu de « {name[:-4]}-" in w]
+        assert where in line
 
 
 def test_export_warns_about_a_missing_sound_and_import_rejects_bad_archives(client, monkeypatch, tmp_path):
